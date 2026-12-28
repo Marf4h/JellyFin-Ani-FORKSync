@@ -1,7 +1,29 @@
+using System.Collections.Generic;
 using jellyfin_ani_sync.Models;
 using MediaBrowser.Model.Plugins;
 
 namespace jellyfin_ani_sync.Configuration {
+    /// <summary>
+    /// Manual episode range override rule.
+    /// </summary>
+    public class EpisodeRangeOverride {
+        public bool Enabled { get; set; } = true;
+        public string SeriesId { get; set; } = string.Empty;
+        public string SeriesName { get; set; } = string.Empty;
+        public int JellyfinSeason { get; set; } = 1;
+        public int FromEpisode { get; set; }
+        public int? ToEpisode { get; set; }
+        public int TargetStartEpisode { get; set; } = 1;
+        public List<string> Providers { get; set; } = new();
+        public string AniListId { get; set; } = string.Empty;
+        public string MalId { get; set; } = string.Empty;
+        public string KitsuId { get; set; } = string.Empty;
+        public string AnnictId { get; set; } = string.Empty;
+        public string ShikimoriId { get; set; } = string.Empty;
+        public string SimklId { get; set; } = string.Empty;
+        public string Label { get; set; } = string.Empty;
+    }
+
     /// <summary>
     /// Plugin configuration.
     /// </summary>
@@ -71,5 +93,10 @@ namespace jellyfin_ani_sync.Configuration {
         /// The custom domain for the Shikimori provider.
         /// </summary>
         public string shikimoriDomain { get; set; }
+
+        /// <summary>
+        /// Manual episode range overrides for series/seasons.
+        /// </summary>
+        public List<EpisodeRangeOverride> EpisodeOverrides { get; set; } = new();
     }
 }

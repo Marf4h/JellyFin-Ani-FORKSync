@@ -483,6 +483,20 @@ namespace jellyfin_ani_sync.Api {
             return "This is the correct URL.";
         }
 
+        [AllowAnonymous]
+        [HttpGet]
+        [Route("override-button.js")]
+        public IActionResult GetOverrideButtonScript() {
+            string resourceName = $"{typeof(Plugin).Namespace}.Configuration.override-button.js";
+            Stream? stream = typeof(Plugin).Assembly.GetManifestResourceStream(resourceName);
+            if (stream == null) {
+                _logger.LogError("Failed to load embedded script resource {Resource}", resourceName);
+                return NotFound();
+            }
+
+            return File(stream, "application/javascript");
+        }
+
         private Parameters GetFrontendParameters(ParameterInclude[]? includes, bool onlyConfiguredProviders, bool onlyLibrariesUserHasAccessTo) {
             Parameters toReturn = new Parameters();
 

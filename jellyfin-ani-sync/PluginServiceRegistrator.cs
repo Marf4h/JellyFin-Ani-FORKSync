@@ -1,3 +1,4 @@
+using jellyfin_ani_sync.Helpers;
 using MediaBrowser.Controller;
 using MediaBrowser.Controller.Plugins;
 using Microsoft.Extensions.DependencyInjection;
@@ -10,5 +11,6 @@ public class PluginServiceRegistrator : IPluginServiceRegistrator
     {
         serviceCollection.AddHostedService<SessionServerEntry>();
         serviceCollection.AddHostedService<UserDataServerEntry>();
+        serviceCollection.AddHostedService<FileTransformationHostedService>();
     }
 }

@@ -259,6 +259,7 @@ namespace jellyfin_ani_sync.Helpers {
 
         public static Anime ConvertSimklAnime(SimklExtendedMedia simklExtendedMedia, SimklUserEntry simklUserEntry = null) {
             Anime anime = new Anime {
+                Id = simklExtendedMedia.Ids?.Simkl ?? 0,
                 Title = simklExtendedMedia.Title,
                 AlternativeTitles = new AlternativeTitles {
                     En = simklExtendedMedia.EnTitle,

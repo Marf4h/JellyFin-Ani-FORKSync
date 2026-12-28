@@ -198,6 +198,124 @@
                     </button>
                 </div>
             </form>
+
+            <div id="episodeOverridesSection" style="margin-top: 2.5em; padding-top: 1.5em; border-top: 1px solid rgba(255, 255, 255, 0.14);">
+                <h2 style="margin-bottom: 0.35em;">Manual Episode Range Overrides</h2>
+                <p class="fieldDescription" style="margin-bottom: 1em;">
+                    Map absolute or mis-numbered Jellyfin episodes (for example, TMDb putting multiple anime seasons into Season 1) directly to the target tracker entry and episode number. Evaluated top-to-bottom before <code>anime-list-full.xml</code> or ARM lookups; leave <b>To Ep</b> blank for open-ended (∞) airing seasons.
+                </p>
+
+                <div id="overrideSeriesFilterBar" style="display: none; align-items: center; justify-content: space-between; gap: 0.75em; padding: 0.7em 0.9em; margin-bottom: 1em; border-radius: 6px; background: rgba(0, 164, 220, 0.14); border: 1px solid rgba(0, 164, 220, 0.35);">
+                    <span id="overrideSeriesFilterLabel"></span>
+                    <button is="emby-button" type="button" id="clearOverrideSeriesFilter" class="raised emby-button" style="margin: 0; padding: 0.4em 0.9em;">
+                        Show All Series
+                    </button>
+                </div>
+
+                <div class="inputContainer" style="margin-bottom: 1em;">
+                    <label class="inputLabel inputLabelUnfocused" for="overrideSearchFilter">Filter Rules by Series or Label</label>
+                    <input id="overrideSearchFilter" type="text" is="emby-input" placeholder="Type series name, GUID, or label..." />
+                </div>
+
+                <div id="overrideOverlapWarningBanner" style="display: none; padding: 0.75em 1em; margin-bottom: 1em; border-radius: 6px; background: rgba(255, 167, 38, 0.16); border: 1px solid rgba(255, 167, 38, 0.5); color: #ffd180;"></div>
+
+                <div id="overrideRulesList" class="paperList" style="margin-bottom: 1.5em; padding: 0.5em;"></div>
+
+                <div id="overrideFormContainer" style="padding: 1.25em; border-radius: 8px; background: rgba(255, 255, 255, 0.04); border: 1px solid rgba(255, 255, 255, 0.12);">
+                    <h3 id="overrideFormTitle" style="margin-top: 0;">Add Override Rule</h3>
+
+                    <div class="checkboxContainer checkboxContainer-withDescription">
+                        <label class="emby-checkbox-label">
+                            <input id="overrideEnabled" type="checkbox" is="emby-checkbox" checked />
+                            <span>Rule Enabled</span>
+                        </label>
+                    </div>
+
+                    <div class="inputContainer">
+                        <label class="inputLabel inputLabelUnfocused" for="overrideLabel">Label (optional)</label>
+                        <input id="overrideLabel" type="text" is="emby-input" placeholder="e.g. Season 3: The Culling Game Pt. 1" />
+                    </div>
+
+                    <div class="selectContainer">
+                        <select is="emby-select" id="overrideSeriesSelect" label="Quick-Pick Jellyfin Series (optional)"></select>
+                        <div class="fieldDescription">Selecting a show fills both Series Name and Series ID below, or type them manually.</div>
+                    </div>
+
+                    <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 0.9em;">
+                        <div class="inputContainer">
+                            <label class="inputLabel inputLabelUnfocused" for="overrideSeriesName">Series Name</label>
+                            <input id="overrideSeriesName" type="text" is="emby-input" placeholder="e.g. JUJUTSU KAISEN" />
+                        </div>
+                        <div class="inputContainer">
+                            <label class="inputLabel inputLabelUnfocused" for="overrideSeriesId">Series ID (GUID, optional)</label>
+                            <input id="overrideSeriesId" type="text" is="emby-input" placeholder="Preferred match if present" />
+                        </div>
+                    </div>
+
+                    <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 0.9em;">
+                        <div class="inputContainer">
+                            <label class="inputLabel inputLabelUnfocused" for="overrideJellyfinSeason">Jellyfin Season</label>
+                            <input id="overrideJellyfinSeason" type="number" min="0" value="1" is="emby-input" />
+                        </div>
+                        <div class="inputContainer">
+                            <label class="inputLabel inputLabelUnfocused" for="overrideFromEpisode">From Ep</label>
+                            <input id="overrideFromEpisode" type="number" min="1" value="1" is="emby-input" />
+                        </div>
+                        <div class="inputContainer">
+                            <label class="inputLabel inputLabelUnfocused" for="overrideToEpisode">To Ep (blank = ∞)</label>
+                            <input id="overrideToEpisode" type="number" min="1" is="emby-input" placeholder="∞" />
+                        </div>
+                        <div class="inputContainer">
+                            <label class="inputLabel inputLabelUnfocused" for="overrideTargetStartEpisode">Counts as Ep #</label>
+                            <input id="overrideTargetStartEpisode" type="number" min="1" value="1" is="emby-input" />
+                        </div>
+                    </div>
+
+                    <div style="margin-top: 0.75em; margin-bottom: 1em;">
+                        <h4 style="margin: 0 0 0.5em 0;">Applies To (select providers &amp; enter target IDs)</h4>
+                        <div id="overrideProvidersGrid" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 0.75em;">
+                            <div style="padding: 0.65em; border-radius: 6px; border: 1px solid rgba(255,255,255,0.1);">
+                                <label class="emby-checkbox-label"><input type="checkbox" is="emby-checkbox" class="override-provider-cb" data-provider="anilist" /><span>AniList</span></label>
+                                <input id="overrideId_anilist" type="text" is="emby-input" placeholder="AniList ID (e.g. 172463)" style="margin-top: 0.35em;" disabled />
+                            </div>
+                            <div style="padding: 0.65em; border-radius: 6px; border: 1px solid rgba(255,255,255,0.1);">
+                                <label class="emby-checkbox-label"><input type="checkbox" is="emby-checkbox" class="override-provider-cb" data-provider="mal" /><span>MyAnimeList (MAL)</span></label>
+                                <input id="overrideId_mal" type="text" is="emby-input" placeholder="MAL ID (e.g. 51009)" style="margin-top: 0.35em;" disabled />
+                            </div>
+                            <div style="padding: 0.65em; border-radius: 6px; border: 1px solid rgba(255,255,255,0.1);">
+                                <label class="emby-checkbox-label"><input type="checkbox" is="emby-checkbox" class="override-provider-cb" data-provider="kitsu" /><span>Kitsu</span></label>
+                                <input id="overrideId_kitsu" type="text" is="emby-input" placeholder="Kitsu ID" style="margin-top: 0.35em;" disabled />
+                            </div>
+                            <div style="padding: 0.65em; border-radius: 6px; border: 1px solid rgba(255,255,255,0.1);">
+                                <label class="emby-checkbox-label"><input type="checkbox" is="emby-checkbox" class="override-provider-cb" data-provider="annict" /><span>Annict</span></label>
+                                <input id="overrideId_annict" type="text" is="emby-input" placeholder="Annict Work ID" style="margin-top: 0.35em;" disabled />
+                            </div>
+                            <div style="padding: 0.65em; border-radius: 6px; border: 1px solid rgba(255,255,255,0.1);">
+                                <label class="emby-checkbox-label"><input type="checkbox" is="emby-checkbox" class="override-provider-cb" data-provider="shikimori" /><span>Shikimori</span></label>
+                                <input id="overrideId_shikimori" type="text" is="emby-input" placeholder="Shikimori ID" style="margin-top: 0.35em;" disabled />
+                            </div>
+                            <div style="padding: 0.65em; border-radius: 6px; border: 1px solid rgba(255,255,255,0.1);">
+                                <label class="emby-checkbox-label"><input type="checkbox" is="emby-checkbox" class="override-provider-cb" data-provider="simkl" /><span>Simkl</span></label>
+                                <input id="overrideId_simkl" type="text" is="emby-input" placeholder="Simkl ID" style="margin-top: 0.35em;" disabled />
+                            </div>
+                        </div>
+                    </div>
+
+                    <div id="overrideMappingPreview" style="padding: 0.7em 0.9em; margin-bottom: 0.85em; border-radius: 6px; background: rgba(255, 255, 255, 0.05); font-family: monospace; font-size: 0.92em;"></div>
+                    <div id="overrideFormOverlapWarning" style="display: none; padding: 0.65em 0.9em; margin-bottom: 0.85em; border-radius: 6px; background: rgba(255, 167, 38, 0.16); border: 1px solid rgba(255, 167, 38, 0.45); color: #ffd180;"></div>
+                    <div id="overrideFormError" style="display: none; padding: 0.65em 0.9em; margin-bottom: 0.85em; border-radius: 6px; background: rgba(244, 67, 54, 0.18); border: 1px solid rgba(244, 67, 54, 0.5); color: #ff8a80;"></div>
+                    <div id="overrideSaveStatus" style="display: none; padding: 0.65em 0.9em; margin-bottom: 0.85em; border-radius: 6px; background: rgba(76, 175, 80, 0.18); border: 1px solid rgba(76, 175, 80, 0.5); color: #a5d6a7;"></div>
+
+                    <div style="display: flex; gap: 0.75em; flex-wrap: wrap;">
+                        <button is="emby-button" type="button" id="saveOverrideRuleBtn" class="raised button-submit emby-button">
+                            <span>Add Rule</span>
+                        </button>
+                        <button is="emby-button" type="button" id="cancelOverrideEditBtn" class="raised emby-button" style="display: none;">
+                            <span>Cancel Edit</span>
+                        </button>
+                    </div>
+                </div>
+            </div>
         </div>
     </div>
 </div>
