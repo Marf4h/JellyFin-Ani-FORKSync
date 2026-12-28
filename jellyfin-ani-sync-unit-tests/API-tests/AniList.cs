@@ -19,6 +19,22 @@ using JsonSerializer = System.Text.Json.JsonSerializer;
 namespace jellyfin_ani_sync_unit_tests.API_tests;
 
 public class AniList {
+
+    [TestCase(true, AniListSearch.MediaListStatus.Current)]
+    [TestCase(false, AniListSearch.MediaListStatus.Completed)]
+    public void KeepFinalEpisodeWatchingStatus_UsesOptionAndKnownFinalEpisode(bool enabled, AniListSearch.MediaListStatus expected) {
+        var result = AniListApiCalls.KeepFinalEpisodeWatchingStatus(AniListSearch.MediaListStatus.Completed, 12, 12, enabled);
+        Assert.That(result, Is.EqualTo(expected));
+    }
+
+    [Test]
+    public void KeepFinalEpisodeWatchingStatus_DoesNotChangeNonFinalOrUnknownTotalsOrExistingStatuses() {
+        Assert.That(AniListApiCalls.KeepFinalEpisodeWatchingStatus(AniListSearch.MediaListStatus.Completed, 11, 12, true), Is.EqualTo(AniListSearch.MediaListStatus.Completed));
+        Assert.That(AniListApiCalls.KeepFinalEpisodeWatchingStatus(AniListSearch.MediaListStatus.Completed, 12, 0, true), Is.EqualTo(AniListSearch.MediaListStatus.Completed));
+        Assert.That(AniListApiCalls.KeepFinalEpisodeWatchingStatus(AniListSearch.MediaListStatus.Completed, 12, null, true), Is.EqualTo(AniListSearch.MediaListStatus.Completed));
+        Assert.That(AniListApiCalls.KeepFinalEpisodeWatchingStatus(AniListSearch.MediaListStatus.Repeating, 12, 12, true), Is.EqualTo(AniListSearch.MediaListStatus.Repeating));
+    }
+
     private AniListApiCalls _aniListApiCalls;
     private ILoggerFactory _loggerFactory;
     private Mock<IServerApplicationHost> _serverApplicationHost;

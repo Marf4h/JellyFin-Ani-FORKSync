@@ -198,7 +198,15 @@ namespace jellyfin_ani_sync.Api.Anilist {
             return null;
         }
 
-        public async Task<bool> UpdateAnime(int id, AniListSearch.MediaListStatus status, int progress, int? numberOfTimesRewatched = null, DateTime? startDate = null, DateTime? endDate = null) {
+        internal static AniListSearch.MediaListStatus KeepFinalEpisodeWatchingStatus(AniListSearch.MediaListStatus status, int progress, int? totalEpisodes, bool enabled) {
+            return enabled && status == AniListSearch.MediaListStatus.Completed && totalEpisodes > 0 && progress == totalEpisodes
+                ? AniListSearch.MediaListStatus.Current
+                : status;
+        }
+
+        public async Task<bool> UpdateAnime(int id, AniListSearch.MediaListStatus status, int progress, int? numberOfTimesRewatched = null, DateTime? startDate = null, DateTime? endDate = null, int? totalEpisodes = null) {
+            bool keepFinalEpisodeWatching = Plugin.Instance?.PluginConfiguration?.anilistKeepFinalEpisodeWatching ?? true;
+            status = KeepFinalEpisodeWatchingStatus(status, progress, totalEpisodes, keepFinalEpisodeWatching);
             string query = @"mutation ($mediaId: Int, $status: MediaListStatus, $progress: Int" +
                            (numberOfTimesRewatched != null ? ", $repeat: Int" : "") +
                            (startDate != null ? ",$startDay: Int, $startMonth: Int, $startYear: Int" : "") +

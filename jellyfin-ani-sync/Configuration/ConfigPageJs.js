@@ -310,6 +310,7 @@ async function initialLoad(common, view, routeParams) {
                 page.querySelector('#simklUpdateAll').checked = config.simklUpdateAll;
             if (config.updateNsfw)
                 page.querySelector('#UpdateNsfw').checked = config.updateNsfw;
+            page.querySelector('#anilistKeepFinalEpisodeWatching').checked = config.anilistKeepFinalEpisodeWatching !== false;
             page.querySelector('#linkTimeExpire').value = config.authenticationLinkExpireTimeMinutes && config.authenticationLinkExpireTimeMinutes !== 0 ? config.authenticationLinkExpireTimeMinutes : 1440;
 
             page.querySelector('#clientSecretLabel').style.display = "block";
@@ -422,6 +423,7 @@ async function initialLoad(common, view, routeParams) {
             config.shikimoriDomain = page.querySelector('#shikimoriDomain').value;
             config.simklUpdateAll = page.querySelector('#simklUpdateAll').checked;
             config.updateNsfw = page.querySelector('#UpdateNsfw').checked;
+            config.anilistKeepFinalEpisodeWatching = page.querySelector('#anilistKeepFinalEpisodeWatching').checked;
             config.authenticationLinkExpireTimeMinutes = page.querySelector('#linkTimeExpire').value;
             config.armServerBaseUrl = page.querySelector('#armServerBaseUrlInput').value;
 

@@ -729,7 +729,8 @@ namespace jellyfin_ani_sync {
                                     numberOfTimesRewatched: (setRewatching != null && setRewatching.Value) || detectedAnime.MyListStatus.IsRewatching ? detectedAnime.MyListStatus.RewatchCount + 1 : null,
                                     alternativeId: detectedAnime.AlternativeId,
                                     ids: _apiIds,
-                                    isShow: _animeType == typeof(Episode));
+                                    isShow: _animeType == typeof(Episode),
+                                    totalEpisodes: detectedAnime.MyListStatus.Status == Status.Completed ? null : detectedAnime.NumEpisodes);
                             } else {
                                 // user has reached the number of episodes in the anime, set as completed
                                 response = await ApiCallHelpers.UpdateAnime(detectedAnime.Id,
@@ -740,7 +741,8 @@ namespace jellyfin_ani_sync {
                                     numberOfTimesRewatched: (setRewatching != null && setRewatching.Value) || detectedAnime.MyListStatus.IsRewatching ? detectedAnime.MyListStatus.RewatchCount + 1 : null,
                                     alternativeId: detectedAnime.AlternativeId,
                                     ids: _apiIds,
-                                    isShow: _animeType == typeof(Episode));
+                                    isShow: _animeType == typeof(Episode),
+                                    totalEpisodes: detectedAnime.MyListStatus.Status == Status.Completed ? null : detectedAnime.NumEpisodes);
                             }
 
                             _logger.LogInformation($"({ApiName}) {(_animeType == typeof(Episode) ? "Series" : "Movie")} ({GetAnimeTitle(detectedAnime)}) complete, marking anime as complete{(ApiName != ApiName.Mal && (setRewatching != null && setRewatching.Value) ? ", increasing re-watch count by 1" : "")}");
@@ -845,7 +847,8 @@ namespace jellyfin_ani_sync {
                             ids: _apiIds,
                             startDate: DateTime.Now,
                             endDate: DateTime.Now,
-                            isShow: _animeType == typeof(Episode));
+                            isShow: _animeType == typeof(Episode),
+                            totalEpisodes: detectedAnime.NumEpisodes);
                     } else {
                         // not on last episodes so must still be watching
                         _logger.LogInformation($"({ApiName}) Adding new {(_animeType == typeof(Episode) ? "series" : "movie")} ({GetAnimeTitle(detectedAnime)}) to user list as watching with a progress of {episodeNumber.Value}");

@@ -64,14 +64,14 @@ public class GeneralFlowTests {
         _mockApiCallHelpers.Setup(s => s.UpdateAnime(1, episodesWatched,
             Status.Completed, It.IsAny<bool?>(), It.IsAny<int?>(),
             It.IsAny<DateTime?>(), It.IsAny<DateTime?>(), It.IsAny<string>(),
-            It.IsAny<AnimeOfflineDatabaseHelpers.OfflineDatabaseResponse>(), It.IsAny<bool?>())).Returns(Task.FromResult(new UpdateAnimeStatusResponse()));
+            It.IsAny<AnimeOfflineDatabaseHelpers.OfflineDatabaseResponse>(), It.IsAny<bool?>(), It.IsAny<int?>())).Returns(Task.FromResult(new UpdateAnimeStatusResponse()));
 
         await _updateProviderStatus.UpdateAnimeStatus(detectedAnime, episodesWatched);
 
         _mockApiCallHelpers.Verify(s => s.UpdateAnime(1, episodesWatched,
             Status.Completed, It.IsAny<bool?>(), It.IsAny<int?>(),
             It.IsAny<DateTime?>(), It.IsAny<DateTime?>(), It.IsAny<string>(),
-            It.IsAny<AnimeOfflineDatabaseHelpers.OfflineDatabaseResponse>(), It.IsAny<bool?>()), Times.Once);
+            It.IsAny<AnimeOfflineDatabaseHelpers.OfflineDatabaseResponse>(), It.IsAny<bool?>(), It.IsAny<int?>()), Times.Once);
     }
 
     /// <summary>
@@ -89,14 +89,14 @@ public class GeneralFlowTests {
         _mockApiCallHelpers.Setup(s => s.UpdateAnime(1, episodesWatched,
             Status.Watching, It.IsAny<bool?>(), It.IsAny<int?>(),
             It.IsAny<DateTime?>(), It.IsAny<DateTime?>(), It.IsAny<string>(),
-            It.IsAny<AnimeOfflineDatabaseHelpers.OfflineDatabaseResponse>(), It.IsAny<bool?>())).Returns(Task.FromResult(new UpdateAnimeStatusResponse()));
+            It.IsAny<AnimeOfflineDatabaseHelpers.OfflineDatabaseResponse>(), It.IsAny<bool?>(), It.IsAny<int?>())).Returns(Task.FromResult(new UpdateAnimeStatusResponse()));
 
         await _updateProviderStatus.UpdateAnimeStatus(detectedAnime, episodesWatched);
 
         _mockApiCallHelpers.Verify(s => s.UpdateAnime(1, episodesWatched,
             Status.Watching, It.IsAny<bool?>(), It.IsAny<int?>(),
             It.IsAny<DateTime?>(), It.IsAny<DateTime?>(), It.IsAny<string>(),
-            It.IsAny<AnimeOfflineDatabaseHelpers.OfflineDatabaseResponse>(), It.IsAny<bool?>()), Times.Once);
+            It.IsAny<AnimeOfflineDatabaseHelpers.OfflineDatabaseResponse>(), It.IsAny<bool?>(), It.IsAny<int?>()), Times.Once);
     }
 
 
@@ -115,7 +115,7 @@ public class GeneralFlowTests {
         _mockApiCallHelpers.Setup(s => s.UpdateAnime(1, episodesWatched,
             Status.Watching, It.IsAny<bool?>(), It.IsAny<int?>(),
             It.IsAny<DateTime?>(), It.IsAny<DateTime?>(), It.IsAny<string>(),
-            It.IsAny<AnimeOfflineDatabaseHelpers.OfflineDatabaseResponse>(), It.IsAny<bool?>())).Returns(Task.FromResult<UpdateAnimeStatusResponse>(null));
+            It.IsAny<AnimeOfflineDatabaseHelpers.OfflineDatabaseResponse>(), It.IsAny<bool?>(), It.IsAny<int?>())).Returns(Task.FromResult<UpdateAnimeStatusResponse>(null));
 
         Assert.DoesNotThrowAsync(async () => await _updateProviderStatus.UpdateAnimeStatus(detectedAnime, episodesWatched));
     }
@@ -139,7 +139,7 @@ public class GeneralFlowTests {
         _mockApiCallHelpers.Verify(s => s.UpdateAnime(It.IsAny<int>(), It.IsAny<int>(),
             It.IsAny<Status>(), It.IsAny<bool?>(), It.IsAny<int?>(),
             It.IsAny<DateTime?>(), It.IsAny<DateTime?>(), It.IsAny<string>(),
-            It.IsAny<AnimeOfflineDatabaseHelpers.OfflineDatabaseResponse>(), It.IsAny<bool?>()), Times.Never);
+            It.IsAny<AnimeOfflineDatabaseHelpers.OfflineDatabaseResponse>(), It.IsAny<bool?>(), It.IsAny<int?>()), Times.Never);
     }
 
     /// <summary>
@@ -157,14 +157,14 @@ public class GeneralFlowTests {
         _mockApiCallHelpers.Setup(s => s.UpdateAnime(1, episodesWatched,
             Status.Completed, It.IsAny<bool?>(), It.IsAny<int?>(),
             It.IsAny<DateTime?>(), It.IsAny<DateTime?>(), It.IsAny<string>(),
-            It.IsAny<AnimeOfflineDatabaseHelpers.OfflineDatabaseResponse>(), It.IsAny<bool?>())).Returns(Task.FromResult(new UpdateAnimeStatusResponse()));
+            It.IsAny<AnimeOfflineDatabaseHelpers.OfflineDatabaseResponse>(), It.IsAny<bool?>(), It.IsAny<int?>())).Returns(Task.FromResult(new UpdateAnimeStatusResponse()));
 
         await _updateProviderStatus.UpdateAnimeStatus(detectedAnime, episodesWatched);
 
         _mockApiCallHelpers.Verify(s => s.UpdateAnime(It.IsAny<int>(), It.IsAny<int>(),
             Status.Completed, It.IsAny<bool?>(), It.IsAny<int?>(),
             It.IsAny<DateTime?>(), It.IsAny<DateTime?>(), It.IsAny<string>(),
-            It.IsAny<AnimeOfflineDatabaseHelpers.OfflineDatabaseResponse>(), It.IsAny<bool?>()), Times.Once);
+            It.IsAny<AnimeOfflineDatabaseHelpers.OfflineDatabaseResponse>(), It.IsAny<bool?>(), It.IsAny<int?>()), Times.Once);
     }
 
     /// <summary>
@@ -186,7 +186,7 @@ public class GeneralFlowTests {
         _mockApiCallHelpers.Setup(s => s.UpdateAnime(1, episodesWatched,
             Status.Completed, It.IsAny<bool?>(), It.IsAny<int?>(),
             It.IsAny<DateTime?>(), It.IsAny<DateTime?>(), It.IsAny<string>(),
-            It.IsAny<AnimeOfflineDatabaseHelpers.OfflineDatabaseResponse>(), It.IsAny<bool?>())).Returns(Task.FromResult(new UpdateAnimeStatusResponse()));
+            It.IsAny<AnimeOfflineDatabaseHelpers.OfflineDatabaseResponse>(), It.IsAny<bool?>(), It.IsAny<int?>())).Returns(Task.FromResult(new UpdateAnimeStatusResponse()));
 
         _updateProviderStatus.ApiName = apiName;
         await _updateProviderStatus.UpdateAnimeStatus(detectedAnime, episodesWatched, setRewatching: true);
@@ -194,7 +194,7 @@ public class GeneralFlowTests {
         _mockApiCallHelpers.Verify(s => s.UpdateAnime(It.IsAny<int>(), It.IsAny<int>(),
             Status.Completed, It.IsAny<bool?>(), It.IsAny<int?>(),
             It.IsAny<DateTime?>(), It.IsAny<DateTime?>(), It.IsAny<string>(),
-            It.IsAny<AnimeOfflineDatabaseHelpers.OfflineDatabaseResponse>(), It.IsAny<bool?>()), Times.Exactly(updateMethodTimesCalled));
+            It.IsAny<AnimeOfflineDatabaseHelpers.OfflineDatabaseResponse>(), It.IsAny<bool?>(), It.IsAny<int?>()), Times.Exactly(updateMethodTimesCalled));
     }
 
     /// <summary>
@@ -218,7 +218,7 @@ public class GeneralFlowTests {
         _mockApiCallHelpers.Setup(s => s.UpdateAnime(1, episodesWatched,
             It.IsAny<Status>(), It.IsAny<bool?>(), It.IsAny<int?>(),
             It.IsAny<DateTime?>(), It.IsAny<DateTime?>(), It.IsAny<string>(),
-            It.IsAny<AnimeOfflineDatabaseHelpers.OfflineDatabaseResponse>(), It.IsAny<bool?>())).Returns(Task.FromResult(new UpdateAnimeStatusResponse()));
+            It.IsAny<AnimeOfflineDatabaseHelpers.OfflineDatabaseResponse>(), It.IsAny<bool?>(), It.IsAny<int?>())).Returns(Task.FromResult(new UpdateAnimeStatusResponse()));
 
         _updateProviderStatus.ApiName = apiName;
         await _updateProviderStatus.UpdateAnimeStatus(detectedAnime, episodesWatched, setRewatching: true);
@@ -230,7 +230,7 @@ public class GeneralFlowTests {
                     ? Status.Rewatching
                     : Status.Watching, It.IsAny<bool?>(), It.IsAny<int?>(),
             It.IsAny<DateTime?>(), It.IsAny<DateTime?>(), It.IsAny<string>(),
-            It.IsAny<AnimeOfflineDatabaseHelpers.OfflineDatabaseResponse>(), It.IsAny<bool?>()), Times.Once);
+            It.IsAny<AnimeOfflineDatabaseHelpers.OfflineDatabaseResponse>(), It.IsAny<bool?>(), It.IsAny<int?>()), Times.Once);
     }
 
     /// <summary>
@@ -251,7 +251,7 @@ public class GeneralFlowTests {
         _mockApiCallHelpers.Setup(s => s.UpdateAnime(1, episodesWatched,
             It.IsAny<Status>(), It.IsAny<bool?>(), It.IsAny<int?>(),
             It.IsAny<DateTime?>(), It.IsAny<DateTime?>(), It.IsAny<string>(),
-            It.IsAny<AnimeOfflineDatabaseHelpers.OfflineDatabaseResponse>(), It.IsAny<bool?>())).Returns(Task.FromResult(new UpdateAnimeStatusResponse()));
+            It.IsAny<AnimeOfflineDatabaseHelpers.OfflineDatabaseResponse>(), It.IsAny<bool?>(), It.IsAny<int?>())).Returns(Task.FromResult(new UpdateAnimeStatusResponse()));
 
         await _updateProviderStatus.UpdateAnimeStatus(detectedAnime, episodesWatched);
 
@@ -259,7 +259,7 @@ public class GeneralFlowTests {
             Status.Watching, It.IsAny<bool?>(), It.IsAny<int?>(),
             It.Is<DateTime>(startDate => startDate >= DateTime.Now - TimeSpan.FromSeconds(30) && startDate < DateTime.Now + TimeSpan.FromSeconds(30)), // give range in case test takes some time for some reason
             It.IsAny<DateTime?>(), It.IsAny<string>(),
-            It.IsAny<AnimeOfflineDatabaseHelpers.OfflineDatabaseResponse>(), It.IsAny<bool?>()), Times.Once);
+            It.IsAny<AnimeOfflineDatabaseHelpers.OfflineDatabaseResponse>(), It.IsAny<bool?>(), It.IsAny<int?>()), Times.Once);
     }
 
     /// <summary>
@@ -282,7 +282,7 @@ public class GeneralFlowTests {
         _mockApiCallHelpers.Setup(s => s.UpdateAnime(1, 1,
             expectedStatus, It.IsAny<bool?>(), It.IsAny<int?>(),
             It.IsAny<DateTime?>(), It.IsAny<DateTime?>(), It.IsAny<string>(),
-            It.IsAny<AnimeOfflineDatabaseHelpers.OfflineDatabaseResponse>(), It.IsAny<bool?>())).Returns(Task.FromResult(new UpdateAnimeStatusResponse()));
+            It.IsAny<AnimeOfflineDatabaseHelpers.OfflineDatabaseResponse>(), It.IsAny<bool?>(), It.IsAny<int?>())).Returns(Task.FromResult(new UpdateAnimeStatusResponse()));
 
         _updateProviderStatus.ApiName = apiName;
         await _updateProviderStatus.UpdateAnimeStatus(detectedAnime, 1);
@@ -290,7 +290,7 @@ public class GeneralFlowTests {
         _mockApiCallHelpers.Verify(s => s.UpdateAnime(1, 1,
             expectedStatus, It.IsAny<bool?>(), It.IsAny<int?>(),
             It.IsAny<DateTime?>(), It.IsAny<DateTime?>(), It.IsAny<string>(),
-            It.IsAny<AnimeOfflineDatabaseHelpers.OfflineDatabaseResponse>(), It.IsAny<bool?>()), Times.Once);
+            It.IsAny<AnimeOfflineDatabaseHelpers.OfflineDatabaseResponse>(), It.IsAny<bool?>(), It.IsAny<int?>()), Times.Once);
     }
 
     /// <summary>
@@ -312,7 +312,7 @@ public class GeneralFlowTests {
         _mockApiCallHelpers.Setup(s => s.UpdateAnime(1, episodesWatched,
             It.IsAny<Status>(), It.IsAny<bool?>(), It.IsAny<int?>(),
             It.IsAny<DateTime?>(), It.IsAny<DateTime?>(), It.IsAny<string>(),
-            It.IsAny<AnimeOfflineDatabaseHelpers.OfflineDatabaseResponse>(), It.IsAny<bool?>())).Returns(Task.FromResult(new UpdateAnimeStatusResponse()));
+            It.IsAny<AnimeOfflineDatabaseHelpers.OfflineDatabaseResponse>(), It.IsAny<bool?>(), It.IsAny<int?>())).Returns(Task.FromResult(new UpdateAnimeStatusResponse()));
 
         _updateProviderStatus.ApiName = apiName;
         await _updateProviderStatus.UpdateAnimeStatus(detectedAnime, episodesWatched, setRewatching: true);
@@ -320,7 +320,7 @@ public class GeneralFlowTests {
         _mockApiCallHelpers.Verify(s => s.UpdateAnime(It.IsAny<int>(), It.IsAny<int>(),
             Status.Completed, true, It.IsAny<int?>(), It.IsAny<DateTime?>(),
             It.IsAny<DateTime?>(), It.IsAny<string>(),
-            It.IsAny<AnimeOfflineDatabaseHelpers.OfflineDatabaseResponse>(), It.IsAny<bool?>()), Times.Exactly(expectedMethodCallCount));
+            It.IsAny<AnimeOfflineDatabaseHelpers.OfflineDatabaseResponse>(), It.IsAny<bool?>(), It.IsAny<int?>()), Times.Exactly(expectedMethodCallCount));
     }
 
     /// <summary>
