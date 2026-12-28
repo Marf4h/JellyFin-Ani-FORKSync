@@ -5,12 +5,12 @@ var PluginConfig = {
 export default function (view, params) {
     view.addEventListener('viewshow', async function () {
         var generalFunctionsUrl = ApiClient.getUrl("web/ConfigurationPage", { name: "AniSync_CommonJs" });
-        import(generalFunctionsUrl).then(async (generalFunctions) => await initialLoad(generalFunctions))
+        import(generalFunctionsUrl).then(async (generalFunctions) => await initialLoad(generalFunctions, view, params || {}))
     });
 }
 
-async function initialLoad(common) {
-    const page = document;
+async function initialLoad(common, view, routeParams) {
+    const page = view || document;
     common.setTabs(common.TabGeneral, common.getTabs);
     Dashboard.showLoadingMsg();
 
@@ -24,6 +24,7 @@ async function initialLoad(common) {
 
     await setParameters(common, page);
     loadProviderConfiguration(page);
+    await initEpisodeOverrides(page, routeParams);
     Dashboard.hideLoadingMsg();
 
 
@@ -39,9 +40,9 @@ async function initialLoad(common) {
         });
 
     page.querySelector('#TemplateConfigForm')
-        .addEventListener('submit', function (e) {
-            saveUserConfig(common);
+        .addEventListener('submit', async function (e) {
             e.preventDefault();
+            await saveUserConfig(common);
             return false;
         });
 
@@ -132,7 +133,7 @@ async function initialLoad(common) {
         }
 
         // users are unlikely to save after setting client id and secret, so we do it for them
-        saveUserConfig(common, true);
+        await saveUserConfig(common, true);
         if (kitsuAuth) {
             var url = ApiClient.getUrl("/AniSync/passwordGrant?provider=Kitsu&userId=" + encodeURIComponent(document.querySelector('#selectUser').value) +
                 "&username=" + encodeURIComponent(clientId) +
@@ -365,17 +366,18 @@ async function initialLoad(common) {
                 authConfig = {
                     Name: name,
                     ClientId: clientId,
-                    clientSecret: clientSecret
+                    ClientSecret: clientSecret
                 };
 
                 config.ProviderApiAuth.push(authConfig);
-            }
-
-            if (clientId && clientSecret && name !== "Kitsu") {
+            } else if (clientId && clientSecret && name !== "Kitsu") {
                 authConfig.ClientId = clientId;
                 authConfig.ClientSecret = clientSecret;
-            } else {
-                config.ProviderApiAuth.splice(config.ProviderApiAuth.indexOf(authConfig), 1);
+            } else if (authConfig) {
+                const idx = config.ProviderApiAuth.indexOf(authConfig);
+                if (idx !== -1) {
+                    config.ProviderApiAuth.splice(idx, 1);
+                }
             }
         } else {
             config.ProviderApiAuth = [];
@@ -393,9 +395,9 @@ async function initialLoad(common) {
         }
     }
 
-    function saveUserConfig(common) {
-        ApiClient.getPluginConfiguration(PluginConfig.pluginUniqueId).then(function (config) {
-            var userId = document.querySelector('#selectUser').value;
+    function saveUserConfig(common, quiet) {
+        return ApiClient.getPluginConfiguration(PluginConfig.pluginUniqueId).then(function (config) {
+            var userId = page.querySelector('#selectUser').value;
 
             let userConfig;
             if (config.UserConfig != null && config.UserConfig.length > 0) {
@@ -412,50 +414,606 @@ async function initialLoad(common) {
                 config.UserConfig.push(userConfig);
             }
             setProviderApiAuthConfig(config);
-            config.animeListSaveLocation = document.querySelector('#animeListSaveLocation').value;
-            config.enableUserPages = document.querySelector('#enableUserPages').checked;
-            config.watchedTickboxUpdatesProvider = document.querySelector('#watchedTickboxUpdatesProvider').checked;
-            config.callbackRedirectUrl = document.querySelector('#callbackRedirectUrlInput').value;
-            config.shikimoriAppName = document.querySelector('#shikimoriAppName').value;
-            config.shikimoriDomain = document.querySelector('#shikimoriDomain').value;
-            config.simklUpdateAll = document.querySelector('#simklUpdateAll').checked;
-            config.updateNsfw = document.querySelector('#UpdateNsfw').checked;
-            config.authenticationLinkExpireTimeMinutes = document.querySelector('#linkTimeExpire').value;
-            config.armServerBaseUrl = document.querySelector('#armServerBaseUrlInput').value;
+            config.animeListSaveLocation = page.querySelector('#animeListSaveLocation').value;
+            config.enableUserPages = page.querySelector('#enableUserPages').checked;
+            config.watchedTickboxUpdatesProvider = page.querySelector('#watchedTickboxUpdatesProvider').checked;
+            config.callbackRedirectUrl = page.querySelector('#callbackRedirectUrlInput').value;
+            config.shikimoriAppName = page.querySelector('#shikimoriAppName').value;
+            config.shikimoriDomain = page.querySelector('#shikimoriDomain').value;
+            config.simklUpdateAll = page.querySelector('#simklUpdateAll').checked;
+            config.updateNsfw = page.querySelector('#UpdateNsfw').checked;
+            config.authenticationLinkExpireTimeMinutes = page.querySelector('#linkTimeExpire').value;
+            config.armServerBaseUrl = page.querySelector('#armServerBaseUrlInput').value;
 
-            userConfig.LibraryToCheck = Array.prototype.map.call(document.querySelectorAll('.library:checked'), element => {
+            userConfig.LibraryToCheck = Array.prototype.map.call(page.querySelectorAll('.library:checked'), element => {
                 return element.getAttribute('id');
             });
             userConfig.UserId = userId;
-            userConfig.PlanToWatchOnly = document.querySelector('#PlanToWatchOnly').checked;
-            userConfig.RewatchCompleted = document.querySelector('#RewatchCompleted').checked;
-            userConfig.OnlyTaggedSeries = document.querySelector('#OnlyTaggedSeries').checked;
+            userConfig.PlanToWatchOnly = page.querySelector('#PlanToWatchOnly').checked;
+            userConfig.RewatchCompleted = page.querySelector('#RewatchCompleted').checked;
+            userConfig.OnlyTaggedSeries = page.querySelector('#OnlyTaggedSeries').checked;
 
-            if (document.querySelector('#selectProvider').value === "Annict") {
+            if (page.querySelector('#selectProvider').value === "Annict") {
                 // just save the details directly
                 if (!userConfig.UserApiAuth)
                     userConfig.UserApiAuth = [];
                 var existingConfig = userConfig.UserApiAuth.filter(i => i.Name === "Annict");
                 if (existingConfig.length > 0) {
-                    existingConfig[0].AccessToken = document.querySelector('#clientId').value.toString();
+                    existingConfig[0].AccessToken = page.querySelector('#clientId').value.toString();
                 } else {
                     userConfig.UserApiAuth.push({
                         "Name": "Annict",
-                        "AccessToken": document.querySelector('#clientId').value.toString()
+                        "AccessToken": page.querySelector('#clientId').value.toString()
                     })
                 }
             }
 
-            ApiClient.updatePluginConfiguration(PluginConfig.pluginUniqueId, config).then(function (result) {
-                Dashboard.processPluginConfigurationUpdateResult(result);
-                ApiClient.getUsers()
+            return ApiClient.updatePluginConfiguration(PluginConfig.pluginUniqueId, config).then(function (result) {
+                if (!quiet) {
+                    Dashboard.processPluginConfigurationUpdateResult(result);
+                }
+                return ApiClient.getUsers()
                     .then(function (users) {
-                        common.populateUserList(users, '#selectUser');
-                        document.querySelector('#selectUser').value = userId;
+                        common.populateUserList(page, users, '#selectUser');
+                        page.querySelector('#selectUser').value = userId;
                         loadUserConfiguration(userId);
                     })
                     .catch(error => console.log("Could not populate users list: " + error));
             });
         });
+    }
+
+    async function initEpisodeOverrides(page, routeParams) {
+        const PROVIDERS = [
+            { key: 'anilist', label: 'AniList', field: 'AniListId', numeric: true },
+            { key: 'mal', label: 'MAL', field: 'MalId', numeric: true },
+            { key: 'kitsu', label: 'Kitsu', field: 'KitsuId', numeric: true },
+            { key: 'annict', label: 'Annict', field: 'AnnictId', numeric: false },
+            { key: 'shikimori', label: 'Shikimori', field: 'ShikimoriId', numeric: false },
+            { key: 'simkl', label: 'Simkl', field: 'SimklId', numeric: true }
+        ];
+
+        let episodeOverrides = [];
+        let editingIndex = -1;
+        let filterSeriesId = '';
+        let filterSeriesName = '';
+
+        const elList = page.querySelector('#overrideRulesList');
+        const elOverlapBanner = page.querySelector('#overrideOverlapWarningBanner');
+        const elSearchFilter = page.querySelector('#overrideSearchFilter');
+        const elFilterBar = page.querySelector('#overrideSeriesFilterBar');
+        const elFilterLabel = page.querySelector('#overrideSeriesFilterLabel');
+        const elClearFilterBtn = page.querySelector('#clearOverrideSeriesFilter');
+
+        const elFormTitle = page.querySelector('#overrideFormTitle');
+        const elEnabled = page.querySelector('#overrideEnabled');
+        const elLabel = page.querySelector('#overrideLabel');
+        const elSeriesSelect = page.querySelector('#overrideSeriesSelect');
+        const elSeriesName = page.querySelector('#overrideSeriesName');
+        const elSeriesId = page.querySelector('#overrideSeriesId');
+        const elSeason = page.querySelector('#overrideJellyfinSeason');
+        const elFromEp = page.querySelector('#overrideFromEpisode');
+        const elToEp = page.querySelector('#overrideToEpisode');
+        const elTargetStart = page.querySelector('#overrideTargetStartEpisode');
+        const elPreview = page.querySelector('#overrideMappingPreview');
+        const elFormOverlap = page.querySelector('#overrideFormOverlapWarning');
+        const elFormError = page.querySelector('#overrideFormError');
+        const elSaveStatus = page.querySelector('#overrideSaveStatus');
+        const elSaveBtn = page.querySelector('#saveOverrideRuleBtn');
+        const elCancelBtn = page.querySelector('#cancelOverrideEditBtn');
+        const providerCheckboxes = Array.from(page.querySelectorAll('.override-provider-cb'));
+
+        function getQueryParam(key) {
+            if (routeParams && routeParams[key]) {
+                return String(routeParams[key]);
+            }
+            const sources = [window.location.search || '', (window.location.hash || '').split('?')[1] || ''];
+            for (const src of sources) {
+                if (!src) continue;
+                const sp = new URLSearchParams(src);
+                const val = sp.get(key);
+                if (val) return val;
+            }
+            return '';
+        }
+
+        function escapeHtml(str) {
+            return String(str ?? '')
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;');
+        }
+
+        function normalizeGuid(val) {
+            return String(val || '').trim().replace(/-/g, '').toLowerCase();
+        }
+
+        function normalizeProvider(val) {
+            const p = String(val || '').trim().toLowerCase();
+            return p === 'myanimelist' ? 'mal' : p;
+        }
+
+        function rulesShareSeries(a, b) {
+            const aId = normalizeGuid(a.SeriesId);
+            const bId = normalizeGuid(b.SeriesId);
+            if (aId && bId) {
+                return aId === bId;
+            }
+            const aName = String(a.SeriesName || '').trim().toLowerCase();
+            const bName = String(b.SeriesName || '').trim().toLowerCase();
+            return Boolean(aName && bName && aName === bName);
+        }
+
+        function rangesOverlap(a, b) {
+            const aFrom = Number(a.FromEpisode) || 0;
+            const bFrom = Number(b.FromEpisode) || 0;
+            const aTo = a.ToEpisode === null || a.ToEpisode === undefined || a.ToEpisode === '' ? Number.POSITIVE_INFINITY : Number(a.ToEpisode);
+            const bTo = b.ToEpisode === null || b.ToEpisode === undefined || b.ToEpisode === '' ? Number.POSITIVE_INFINITY : Number(b.ToEpisode);
+            return aFrom <= bTo && bFrom <= aTo;
+        }
+
+        function sharedProviders(a, b) {
+            const setA = new Set((a.Providers || []).map(normalizeProvider));
+            const shared = [];
+            for (const p of (b.Providers || [])) {
+                const np = normalizeProvider(p);
+                if (setA.has(np) && !shared.includes(np)) {
+                    shared.push(np);
+                }
+            }
+            return shared;
+        }
+
+        function findOverlapsForRule(candidate, ignoreIdx) {
+            const conflicts = [];
+            if (!candidate || !candidate.Enabled) return conflicts;
+            for (let i = 0; i < episodeOverrides.length; i++) {
+                if (i === ignoreIdx) continue;
+                const other = episodeOverrides[i];
+                if (!other || !other.Enabled) continue;
+                if (Number(candidate.JellyfinSeason) !== Number(other.JellyfinSeason)) continue;
+                if (!rulesShareSeries(candidate, other)) continue;
+                if (!rangesOverlap(candidate, other)) continue;
+                const shared = sharedProviders(candidate, other);
+                if (shared.length > 0) {
+                    conflicts.push({ index: i, rule: other, providers: shared });
+                }
+            }
+            return conflicts;
+        }
+
+        function getAllOverlaps() {
+            const pairs = [];
+            for (let i = 0; i < episodeOverrides.length; i++) {
+                const a = episodeOverrides[i];
+                if (!a || !a.Enabled) continue;
+                for (let j = i + 1; j < episodeOverrides.length; j++) {
+                    const b = episodeOverrides[j];
+                    if (!b || !b.Enabled) continue;
+                    if (Number(a.JellyfinSeason) !== Number(b.JellyfinSeason)) continue;
+                    if (!rulesShareSeries(a, b)) continue;
+                    if (!rangesOverlap(a, b)) continue;
+                    const shared = sharedProviders(a, b);
+                    if (shared.length > 0) {
+                        pairs.push({ firstIndex: i, secondIndex: j, shared });
+                    }
+                }
+            }
+            return pairs;
+        }
+
+        function readFormRule() {
+            const selectedProviders = [];
+            const idValues = {};
+            for (const p of PROVIDERS) {
+                const cb = page.querySelector(`.override-provider-cb[data-provider="${p.key}"]`);
+                const input = page.querySelector(`#overrideId_${p.key}`);
+                const val = input ? input.value.trim() : '';
+                idValues[p.field] = val;
+                if (cb && cb.checked) {
+                    selectedProviders.push(p.key);
+                }
+            }
+
+            const toRaw = elToEp.value.trim();
+            return {
+                Enabled: elEnabled.checked,
+                Label: elLabel.value.trim(),
+                SeriesName: elSeriesName.value.trim(),
+                SeriesId: elSeriesId.value.trim(),
+                JellyfinSeason: parseInt(elSeason.value, 10),
+                FromEpisode: parseInt(elFromEp.value, 10),
+                ToEpisode: toRaw === '' ? null : parseInt(toRaw, 10),
+                TargetStartEpisode: parseInt(elTargetStart.value, 10),
+                Providers: selectedProviders,
+                AniListId: idValues.AniListId,
+                MalId: idValues.MalId,
+                KitsuId: idValues.KitsuId,
+                AnnictId: idValues.AnnictId,
+                ShikimoriId: idValues.ShikimoriId,
+                SimklId: idValues.SimklId
+            };
+        }
+
+        function validateRule(rule) {
+            if (!rule.SeriesId && !rule.SeriesName) {
+                return 'Please enter a Series Name or Series ID.';
+            }
+            if (!Number.isInteger(rule.JellyfinSeason) || rule.JellyfinSeason < 0) {
+                return 'Jellyfin Season must be 0 or greater.';
+            }
+            if (!Number.isInteger(rule.FromEpisode) || rule.FromEpisode < 1) {
+                return 'From Ep must be at least 1.';
+            }
+            if (rule.ToEpisode !== null && (!Number.isInteger(rule.ToEpisode) || rule.ToEpisode < rule.FromEpisode)) {
+                return 'To Ep must be blank (∞) or greater than or equal to From Ep.';
+            }
+            if (!Number.isInteger(rule.TargetStartEpisode) || rule.TargetStartEpisode < 1) {
+                return 'Counts as Ep # must be at least 1.';
+            }
+            if (!rule.Providers || rule.Providers.length === 0) {
+                return 'Select at least one provider in Applies To.';
+            }
+            for (const pKey of rule.Providers) {
+                const meta = PROVIDERS.find(p => p.key === pKey);
+                if (!meta) continue;
+                const val = (rule[meta.field] || '').trim();
+                if (!val) {
+                    return `${meta.label} is selected — please enter its target ID.`;
+                }
+                if (meta.numeric && (!/^\d+$/.test(val) || parseInt(val, 10) <= 0)) {
+                    return `${meta.label} ID must be a positive number.`;
+                }
+            }
+            return null;
+        }
+
+        function updateFormPreview() {
+            const rule = readFormRule();
+            const seasonNum = Number.isInteger(rule.JellyfinSeason) && rule.JellyfinSeason >= 0 ? rule.JellyfinSeason : 1;
+            const fromEp = Number.isInteger(rule.FromEpisode) && rule.FromEpisode >= 1 ? rule.FromEpisode : 1;
+            const startEp = Number.isInteger(rule.TargetStartEpisode) && rule.TargetStartEpisode >= 1 ? rule.TargetStartEpisode : 1;
+            const toEp = rule.ToEpisode !== null && Number.isInteger(rule.ToEpisode) ? rule.ToEpisode : null;
+
+            const sPad = String(seasonNum).padStart(2, '0');
+            const sample1 = `S${sPad}E${String(fromEp).padStart(2, '0')} → Ep ${startEp}`;
+            const sample2 = `S${sPad}E${String(fromEp + 1).padStart(2, '0')} → Ep ${startEp + 1}`;
+            let rangeTail = '(open-ended ∞)';
+            if (toEp !== null && toEp >= fromEp) {
+                const endTarget = toEp - fromEp + startEp;
+                rangeTail = `… S${sPad}E${String(toEp).padStart(2, '0')} → Ep ${endTarget}`;
+            }
+
+            const targets = rule.Providers
+                .map(pk => {
+                    const meta = PROVIDERS.find(p => p.key === pk);
+                    const id = meta ? rule[meta.field] : '';
+                    return meta ? `${meta.label}: ${id || '?'}` : pk;
+                })
+                .join(' | ');
+
+            elPreview.textContent = `Preview: ${sample1} | ${sample2} ${rangeTail}` + (targets ? `  [${targets}]` : '  [No providers selected]');
+
+            const conflicts = validateRule(rule) === null ? findOverlapsForRule(rule, editingIndex) : [];
+            if (conflicts.length > 0) {
+                const desc = conflicts.map(c => `#${c.index + 1} (${c.rule.Label || c.rule.SeriesName}, ${c.providers.join('/')})`).join(', ');
+                elFormOverlap.style.display = 'block';
+                elFormOverlap.textContent = `Overlap warning: overlaps enabled rule(s) ${desc}. First enabled rule top-to-bottom will win.`;
+            } else {
+                elFormOverlap.style.display = 'none';
+                elFormOverlap.textContent = '';
+            }
+        }
+
+        function syncProviderInputs() {
+            for (const cb of providerCheckboxes) {
+                const key = cb.getAttribute('data-provider');
+                const input = page.querySelector(`#overrideId_${key}`);
+                if (input) {
+                    input.disabled = !cb.checked;
+                }
+            }
+            updateFormPreview();
+        }
+
+        function resetForm() {
+            editingIndex = -1;
+            elFormTitle.textContent = 'Add Override Rule';
+            elSaveBtn.querySelector('span').textContent = 'Add Rule';
+            elCancelBtn.style.display = 'none';
+            elEnabled.checked = true;
+            elLabel.value = '';
+            elSeriesName.value = filterSeriesName || '';
+            elSeriesId.value = filterSeriesId || '';
+            elSeason.value = '1';
+            elFromEp.value = '1';
+            elToEp.value = '';
+            elTargetStart.value = '1';
+            for (const p of PROVIDERS) {
+                const cb = page.querySelector(`.override-provider-cb[data-provider="${p.key}"]`);
+                const input = page.querySelector(`#overrideId_${p.key}`);
+                if (cb) cb.checked = false;
+                if (input) input.value = '';
+            }
+            elFormError.style.display = 'none';
+            syncProviderInputs();
+        }
+
+        function startEdit(index) {
+            const rule = episodeOverrides[index];
+            if (!rule) return;
+            editingIndex = index;
+            elFormTitle.textContent = `Edit Override Rule #${index + 1}`;
+            elSaveBtn.querySelector('span').textContent = 'Update Rule';
+            elCancelBtn.style.display = 'inline-flex';
+            elEnabled.checked = rule.Enabled !== false;
+            elLabel.value = rule.Label || '';
+            elSeriesName.value = rule.SeriesName || '';
+            elSeriesId.value = rule.SeriesId || '';
+            elSeason.value = String(rule.JellyfinSeason ?? 1);
+            elFromEp.value = String(rule.FromEpisode ?? 1);
+            elToEp.value = rule.ToEpisode !== null && rule.ToEpisode !== undefined ? String(rule.ToEpisode) : '';
+            elTargetStart.value = String(rule.TargetStartEpisode ?? 1);
+
+            const activeSet = new Set((rule.Providers || []).map(normalizeProvider));
+            for (const p of PROVIDERS) {
+                const cb = page.querySelector(`.override-provider-cb[data-provider="${p.key}"]`);
+                const input = page.querySelector(`#overrideId_${p.key}`);
+                if (cb) cb.checked = activeSet.has(p.key);
+                if (input) input.value = rule[p.field] || '';
+            }
+
+            elFormError.style.display = 'none';
+            syncProviderInputs();
+            elFormTitle.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+        }
+
+        function showStatus(msg) {
+            elSaveStatus.textContent = msg;
+            elSaveStatus.style.display = 'block';
+            setTimeout(() => {
+                if (elSaveStatus.textContent === msg) {
+                    elSaveStatus.style.display = 'none';
+                }
+            }, 3500);
+        }
+
+        async function persistEpisodeOverrides(statusMessage) {
+            const freshConfig = await ApiClient.getPluginConfiguration(PluginConfig.pluginUniqueId);
+            freshConfig.EpisodeOverrides = episodeOverrides;
+            await ApiClient.updatePluginConfiguration(PluginConfig.pluginUniqueId, freshConfig);
+            showStatus(statusMessage || 'Episode overrides saved.');
+        }
+
+        function matchesActiveFilters(rule) {
+            if (filterSeriesId || filterSeriesName) {
+                const rId = normalizeGuid(rule.SeriesId);
+                const fId = normalizeGuid(filterSeriesId);
+                const idMatch = fId && rId && fId === rId;
+                const nameMatch = filterSeriesName && String(rule.SeriesName || '').trim().toLowerCase() === filterSeriesName.trim().toLowerCase();
+                if (!idMatch && !nameMatch) return false;
+            }
+            const q = (elSearchFilter.value || '').trim().toLowerCase();
+            if (!q) return true;
+            return [rule.SeriesName, rule.SeriesId, rule.Label]
+                .some(v => String(v || '').toLowerCase().includes(q));
+        }
+
+        function renderRules() {
+            const overlaps = getAllOverlaps();
+            const overlappingIndices = new Set();
+            for (const pair of overlaps) {
+                overlappingIndices.add(pair.firstIndex);
+                overlappingIndices.add(pair.secondIndex);
+            }
+
+            if (overlaps.length > 0) {
+                elOverlapBanner.style.display = 'block';
+                elOverlapBanner.textContent = `Overlap detected on ${overlaps.length} rule pair(s). Topmost enabled rule takes priority when playing an overlapping episode.`;
+            } else {
+                elOverlapBanner.style.display = 'none';
+            }
+
+            const visibleEntries = [];
+            for (let i = 0; i < episodeOverrides.length; i++) {
+                if (matchesActiveFilters(episodeOverrides[i])) {
+                    visibleEntries.push({ index: i, rule: episodeOverrides[i] });
+                }
+            }
+
+            if (visibleEntries.length === 0) {
+                elList.innerHTML = `<div style="padding: 1em; opacity: 0.75;">${episodeOverrides.length === 0 ? 'No episode override rules configured yet.' : 'No rules match the current filter.'}</div>`;
+                return;
+            }
+
+            elList.innerHTML = visibleEntries.map(({ index, rule }) => {
+                const rangeText = `${rule.FromEpisode}–${rule.ToEpisode !== null && rule.ToEpisode !== undefined ? rule.ToEpisode : '∞'}`;
+                const titleText = rule.Label ? `${escapeHtml(rule.Label)}` : `${escapeHtml(rule.SeriesName || rule.SeriesId)}`;
+                const subText = `${escapeHtml(rule.SeriesName || '(No name)')}${rule.SeriesId ? ` • GUID: ${escapeHtml(rule.SeriesId)}` : ''}`;
+                const providerBadges = (rule.Providers || []).map(pk => {
+                    const meta = PROVIDERS.find(p => p.key === normalizeProvider(pk));
+                    if (!meta) return '';
+                    const id = rule[meta.field] || '';
+                    return `<span style="display: inline-block; padding: 0.15em 0.5em; margin-right: 0.35em; margin-top: 0.25em; border-radius: 4px; background: rgba(0, 164, 220, 0.2); font-size: 0.85em;">${meta.label}: ${escapeHtml(id)}</span>`;
+                }).join('');
+                const overlapBadge = overlappingIndices.has(index)
+                    ? `<span style="display: inline-block; padding: 0.15em 0.5em; margin-left: 0.4em; border-radius: 4px; background: rgba(255, 167, 38, 0.25); color: #ffd180; font-size: 0.8em;">Overlaps</span>`
+                    : '';
+
+                return `
+                <div class="listItem listItem-border" data-rule-index="${index}" style="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.75em; padding: 0.75em; ${rule.Enabled === false ? 'opacity: 0.55;' : ''}">
+                    <div style="flex: 1 1 300px;">
+                        <div style="display: flex; align-items: center; gap: 0.5em; flex-wrap: wrap;">
+                            <strong>#${index + 1} ${titleText}</strong>
+                            ${overlapBadge}
+                            <span style="opacity: 0.8; font-size: 0.9em;">S${String(rule.JellyfinSeason).padStart(2, '0')} • Ep ${escapeHtml(rangeText)} → starts Ep ${rule.TargetStartEpisode}</span>
+                        </div>
+                        <div style="font-size: 0.85em; opacity: 0.75; margin-top: 0.2em;">${subText}</div>
+                        <div style="margin-top: 0.25em;">${providerBadges}</div>
+                    </div>
+                    <div style="display: flex; align-items: center; gap: 0.4em; flex-wrap: wrap;">
+                        <label class="emby-checkbox-label" style="margin: 0 0.4em 0 0;">
+                            <input type="checkbox" is="emby-checkbox" class="override-toggle-cb" data-index="${index}" ${rule.Enabled !== false ? 'checked' : ''} />
+                            <span>Enabled</span>
+                        </label>
+                        <button is="emby-button" type="button" class="raised emby-button override-up-btn" data-index="${index}" ${index === 0 ? 'disabled' : ''} title="Move Up" style="margin:0; min-width: 2.2em; padding: 0.35em 0.6em;">▲</button>
+                        <button is="emby-button" type="button" class="raised emby-button override-down-btn" data-index="${index}" ${index === episodeOverrides.length - 1 ? 'disabled' : ''} title="Move Down" style="margin:0; min-width: 2.2em; padding: 0.35em 0.6em;">▼</button>
+                        <button is="emby-button" type="button" class="raised emby-button override-edit-btn" data-index="${index}" style="margin:0; padding: 0.35em 0.75em;">Edit</button>
+                        <button is="emby-button" type="button" class="raised emby-button override-del-btn" data-index="${index}" style="margin:0; padding: 0.35em 0.75em;">Delete</button>
+                    </div>
+                </div>`;
+            }).join('');
+
+            elList.querySelectorAll('.override-toggle-cb').forEach(cb => {
+                cb.addEventListener('change', async () => {
+                    const idx = parseInt(cb.getAttribute('data-index'), 10);
+                    episodeOverrides[idx].Enabled = cb.checked;
+                    renderRules();
+                    await persistEpisodeOverrides('Rule status updated.');
+                });
+            });
+
+            elList.querySelectorAll('.override-up-btn').forEach(btn => {
+                btn.addEventListener('click', async () => {
+                    const idx = parseInt(btn.getAttribute('data-index'), 10);
+                    if (idx > 0) {
+                        const tmp = episodeOverrides[idx - 1];
+                        episodeOverrides[idx - 1] = episodeOverrides[idx];
+                        episodeOverrides[idx] = tmp;
+                        renderRules();
+                        await persistEpisodeOverrides('Rule priority moved up.');
+                    }
+                });
+            });
+
+            elList.querySelectorAll('.override-down-btn').forEach(btn => {
+                btn.addEventListener('click', async () => {
+                    const idx = parseInt(btn.getAttribute('data-index'), 10);
+                    if (idx < episodeOverrides.length - 1) {
+                        const tmp = episodeOverrides[idx + 1];
+                        episodeOverrides[idx + 1] = episodeOverrides[idx];
+                        episodeOverrides[idx] = tmp;
+                        renderRules();
+                        await persistEpisodeOverrides('Rule priority moved down.');
+                    }
+                });
+            });
+
+            elList.querySelectorAll('.override-edit-btn').forEach(btn => {
+                btn.addEventListener('click', () => {
+                    const idx = parseInt(btn.getAttribute('data-index'), 10);
+                    startEdit(idx);
+                });
+            });
+
+            elList.querySelectorAll('.override-del-btn').forEach(btn => {
+                btn.addEventListener('click', async () => {
+                    const idx = parseInt(btn.getAttribute('data-index'), 10);
+                    episodeOverrides.splice(idx, 1);
+                    if (editingIndex === idx) {
+                        resetForm();
+                    } else if (editingIndex > idx) {
+                        editingIndex--;
+                    }
+                    renderRules();
+                    await persistEpisodeOverrides('Rule deleted.');
+                });
+            });
+        }
+
+        async function populateSeriesPicker() {
+            try {
+                const uid = ApiClient.getCurrentUserId();
+                const res = await ApiClient.getItems(uid, {
+                    IncludeItemTypes: 'Series',
+                    Recursive: true,
+                    SortBy: 'SortName',
+                    SortOrder: 'Ascending'
+                });
+                const items = (res && res.Items) ? res.Items : [];
+                let html = '<option value="">-- Select a series (or type manually) --</option>';
+                for (const item of items) {
+                    html += `<option value="${escapeHtml(item.Id)}" data-name="${escapeHtml(item.Name)}">${escapeHtml(item.Name)}</option>`;
+                }
+                elSeriesSelect.innerHTML = html;
+            } catch (err) {
+                console.log('Could not load series list for override picker: ' + err);
+            }
+        }
+
+        elSeriesSelect.addEventListener('change', () => {
+            const opt = elSeriesSelect.options[elSeriesSelect.selectedIndex];
+            if (opt && opt.value) {
+                elSeriesId.value = opt.value;
+                elSeriesName.value = opt.getAttribute('data-name') || opt.textContent;
+                updateFormPreview();
+            }
+        });
+
+        for (const cb of providerCheckboxes) {
+            cb.addEventListener('change', syncProviderInputs);
+        }
+        for (const p of PROVIDERS) {
+            const input = page.querySelector(`#overrideId_${p.key}`);
+            if (input) input.addEventListener('input', updateFormPreview);
+        }
+        [elLabel, elSeriesName, elSeriesId, elSeason, elFromEp, elToEp, elTargetStart, elEnabled].forEach(el => {
+            el.addEventListener('input', updateFormPreview);
+            el.addEventListener('change', updateFormPreview);
+        });
+
+        elSearchFilter.addEventListener('input', renderRules);
+        elClearFilterBtn.addEventListener('click', () => {
+            filterSeriesId = '';
+            filterSeriesName = '';
+            elFilterBar.style.display = 'none';
+            renderRules();
+        });
+
+        elCancelBtn.addEventListener('click', resetForm);
+
+        elSaveBtn.addEventListener('click', async () => {
+            elFormError.style.display = 'none';
+            const rule = readFormRule();
+            const validationError = validateRule(rule);
+            if (validationError) {
+                elFormError.textContent = validationError;
+                elFormError.style.display = 'block';
+                return;
+            }
+
+            if (editingIndex >= 0 && editingIndex < episodeOverrides.length) {
+                episodeOverrides[editingIndex] = rule;
+                resetForm();
+                renderRules();
+                await persistEpisodeOverrides('Override rule updated.');
+            } else {
+                episodeOverrides.push(rule);
+                resetForm();
+                renderRules();
+                await persistEpisodeOverrides('Override rule added.');
+            }
+        });
+
+        filterSeriesId = getQueryParam('seriesId');
+        filterSeriesName = getQueryParam('seriesName');
+        if (filterSeriesId || filterSeriesName) {
+            elFilterBar.style.display = 'flex';
+            elFilterLabel.textContent = `Filtered for series: ${filterSeriesName || filterSeriesId}`;
+        }
+
+        const cfg = await ApiClient.getPluginConfiguration(PluginConfig.pluginUniqueId);
+        episodeOverrides = Array.isArray(cfg.EpisodeOverrides) ? cfg.EpisodeOverrides : [];
+        resetForm();
+        renderRules();
+        populateSeriesPicker();
+
+        if (filterSeriesId || filterSeriesName) {
+            const section = page.querySelector('#episodeOverridesSection');
+            if (section) {
+                setTimeout(() => section.scrollIntoView({ behavior: 'smooth', block: 'start' }), 150);
+            }
+        }
     }
 }

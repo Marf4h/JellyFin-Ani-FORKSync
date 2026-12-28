@@ -67,7 +67,11 @@ namespace jellyfin_ani_sync {
         }
 
 
-        public async Task Update(BaseItem e, Guid userId, bool playedToCompletion) {
+        public Task Update(BaseItem e, Guid userId, bool playedToCompletion) {
+            return UpdateInternal(e, userId, playedToCompletion);
+        }
+
+        internal async Task UpdateInternal(BaseItem e, Guid userId, bool playedToCompletion, UserConfig? userConfigOverride = null, IEnumerable<EpisodeRangeOverride>? overridesOverride = null, IApiCallHelpers? testApiCallHelpers = null) {
             var video = e as Video;
             Episode episode = video as Episode;
             Movie movie = video as Movie;
@@ -78,7 +82,7 @@ namespace jellyfin_ani_sync {
                 video.IndexNumber = 1;
             }
 
-            _userConfig = Plugin.Instance?.PluginConfiguration.UserConfig.FirstOrDefault(item => item.UserId == userId);
+            _userConfig = userConfigOverride ?? Plugin.Instance?.PluginConfiguration.UserConfig?.FirstOrDefault(item => item.UserId == userId);
             if (_userConfig == null) {
                 _logger.LogWarning($"The user {userId} does not exist in the plugins config file. Skipping");
                 return;
@@ -118,52 +122,83 @@ namespace jellyfin_ani_sync {
                     _logger.LogDebug($"[ani-sync-diag] Titles -> name: '{episode.SeriesName}', originalTitle: '{episode.Series?.OriginalTitle ?? "<none>"}'");
                 }
 
-                (int? aniDbId, int? episodeOffset) aniDbId = (null, null);
-                if (_animeType == typeof(Episode)
-                        ? episode.ProviderIds != null &&
-                          episode.Series.ProviderIds.ContainsKey("AniList") &&
-                          episode.Season.IndexNumber.Value == 1 &&
-                          int.TryParse(episode.Series.ProviderIds["AniList"], out int retrievedAniListId)
-                        : movie.ProviderIds != null &&
-                          movie.ProviderIds.ContainsKey("AniList") &&
-                          int.TryParse(movie.ProviderIds["AniList"], out retrievedAniListId)) {
-                    _logger.LogInformation("AniList ID found. Retrieving provider IDs from offline database...");
-                    _apiIds = await AnimeOfflineDatabaseHelpers.GetProviderIdsFromMetadataProvider(_httpClientFactory.CreateClient(NamedClient.Default), _logger, retrievedAniListId, AnimeOfflineDatabaseHelpers.Source.Anilist);
-                    if (_apiIds is null) {
-                        _apiIds = new AnimeOfflineDatabaseHelpers.OfflineDatabaseResponse {
-                            Anilist = retrievedAniListId
-                        };
-                        _logger.LogWarning("Did not get provider IDs, defaulting to episode provided AniList ID");
-                    } else {
-                        _logger.LogInformation("Retrieved provider IDs");
+                Dictionary<ApiName, ResolvedOverride> overridesByProvider = new();
+                if (_animeType == typeof(Episode)) {
+                    IEnumerable<EpisodeRangeOverride>? episodeOverrides = overridesOverride ?? Plugin.Instance?.PluginConfiguration?.EpisodeOverrides;
+                    if (episodeOverrides != null) {
+                        string? seriesId = episode.SeriesId != Guid.Empty
+                            ? episode.SeriesId.ToString()
+                            : episode.Series?.Id.ToString();
+                        string? seriesName = !string.IsNullOrWhiteSpace(episode.SeriesName)
+                            ? episode.SeriesName
+                            : episode.Series?.Name;
+                        int seasonNumber = episode.Season.IndexNumber!.Value;
+                        int episodeNumber = episode.IndexNumber!.Value;
+
+                        foreach (UserApiAuth userApiAuth in _userConfig.UserApiAuth) {
+                            ResolvedOverride? resolved = OverrideResolver.Resolve(
+                                episodeOverrides,
+                                seriesId,
+                                seriesName,
+                                seasonNumber,
+                                episodeNumber,
+                                userApiAuth.Name,
+                                _logger);
+                            if (resolved != null) {
+                                overridesByProvider[userApiAuth.Name] = resolved;
+                            }
+                        }
                     }
-                } else if (_animeType == typeof(Episode)
-                               ? (AnimeListHelpers.HasProviderId(episode.Series.ProviderIds, "Tvdb") ||
-                                  AnimeListHelpers.HasProviderId(episode.Season.ProviderIds, "Anidb") ||
-                                  AnimeListHelpers.HasProviderId(episode.Series.ProviderIds, "Anidb"))
-                               : movie.ProviderIds != null &&
-                                 AnimeListHelpers.HasProviderId(movie.ProviderIds, "Anidb")) {
-                    AnimeListHelpers.AnimeListXml animeListXml = await AnimeListHelpers.GetAnimeListFileContents(_logger, _loggerFactory, _httpClientFactory, _applicationPaths);
-                    aniDbId = _animeType == typeof(Episode)
-                        ? await AnimeListHelpers.GetAniDbId(_logger, episode, episode.IndexNumber.Value, episode.Season.IndexNumber.Value, animeListXml)
-                        : await AnimeListHelpers.GetAniDbId(_logger, movie, movie.IndexNumber.Value, 1, animeListXml);
-                    if (aniDbId.aniDbId != null) {
-                        _logger.LogInformation($"Retrieving provider IDs from offline database for AniDb ID {aniDbId.aniDbId.Value}...");
-                        _apiIds = await AnimeOfflineDatabaseHelpers.GetProviderIdsFromMetadataProvider(_httpClientFactory.CreateClient(NamedClient.Default), _logger, aniDbId.aniDbId.Value, AnimeOfflineDatabaseHelpers.Source.Anidb);
+                }
+
+                (int? aniDbId, int? episodeOffset) aniDbId = (null, null);
+                if (overridesByProvider.Count < _userConfig.UserApiAuth.Length) {
+                    if (_animeType == typeof(Episode)
+                            ? episode.ProviderIds != null &&
+                              episode.Series.ProviderIds.ContainsKey("AniList") &&
+                              episode.Season.IndexNumber.Value == 1 &&
+                              int.TryParse(episode.Series.ProviderIds["AniList"], out int retrievedAniListId)
+                            : movie.ProviderIds != null &&
+                              movie.ProviderIds.ContainsKey("AniList") &&
+                              int.TryParse(movie.ProviderIds["AniList"], out retrievedAniListId)) {
+                        _logger.LogInformation("AniList ID found. Retrieving provider IDs from offline database...");
+                        _apiIds = await AnimeOfflineDatabaseHelpers.GetProviderIdsFromMetadataProvider(_httpClientFactory.CreateClient(NamedClient.Default), _logger, retrievedAniListId, AnimeOfflineDatabaseHelpers.Source.Anilist);
                         if (_apiIds is null) {
                             _apiIds = new AnimeOfflineDatabaseHelpers.OfflineDatabaseResponse {
-                                AniDb = aniDbId.aniDbId
+                                Anilist = retrievedAniListId
                             };
-                            _logger.LogWarning("Did not get provider IDs, defaulting to episode provided AniDb ID");
+                            _logger.LogWarning("Did not get provider IDs, defaulting to episode provided AniList ID");
                         } else {
-                            // FIX 8: distinguish "ARM gave us a usable ID" from "ARM gave us a
-                            // row that carries none". Only the former avoids the title-search
-                            // fallback, so reporting both as success made the fallback look
-                            // like a bug in ID resolution rather than a gap in the database.
-                            if (_apiIds.Anilist is null or 0 && _apiIds.MyAnimeList is null or 0 && _apiIds.Kitsu is null or 0) {
-                                _logger.LogWarning($"ARM server has a record for AniDb ID {aniDbId.aniDbId.Value} but no tracker IDs; falling back to title search");
+                            _logger.LogInformation("Retrieved provider IDs");
+                        }
+                    } else if (_animeType == typeof(Episode)
+                                   ? (AnimeListHelpers.HasProviderId(episode.Series.ProviderIds, "Tvdb") ||
+                                      AnimeListHelpers.HasProviderId(episode.Season.ProviderIds, "Anidb") ||
+                                      AnimeListHelpers.HasProviderId(episode.Series.ProviderIds, "Anidb"))
+                                   : movie.ProviderIds != null &&
+                                     AnimeListHelpers.HasProviderId(movie.ProviderIds, "Anidb")) {
+                        AnimeListHelpers.AnimeListXml animeListXml = await AnimeListHelpers.GetAnimeListFileContents(_logger, _loggerFactory, _httpClientFactory, _applicationPaths);
+                        aniDbId = _animeType == typeof(Episode)
+                            ? await AnimeListHelpers.GetAniDbId(_logger, episode, episode.IndexNumber.Value, episode.Season.IndexNumber.Value, animeListXml)
+                            : await AnimeListHelpers.GetAniDbId(_logger, movie, movie.IndexNumber.Value, 1, animeListXml);
+                        if (aniDbId.aniDbId != null) {
+                            _logger.LogInformation($"Retrieving provider IDs from offline database for AniDb ID {aniDbId.aniDbId.Value}...");
+                            _apiIds = await AnimeOfflineDatabaseHelpers.GetProviderIdsFromMetadataProvider(_httpClientFactory.CreateClient(NamedClient.Default), _logger, aniDbId.aniDbId.Value, AnimeOfflineDatabaseHelpers.Source.Anidb);
+                            if (_apiIds is null) {
+                                _apiIds = new AnimeOfflineDatabaseHelpers.OfflineDatabaseResponse {
+                                    AniDb = aniDbId.aniDbId
+                                };
+                                _logger.LogWarning("Did not get provider IDs, defaulting to episode provided AniDb ID");
                             } else {
-                                _logger.LogInformation("Retrieved provider IDs");
+                                // FIX 8: distinguish "ARM gave us a usable ID" from "ARM gave us a
+                                // row that carries none". Only the former avoids the title-search
+                                // fallback, so reporting both as success made the fallback look
+                                // like a bug in ID resolution rather than a gap in the database.
+                                if (_apiIds.Anilist is null or 0 && _apiIds.MyAnimeList is null or 0 && _apiIds.Kitsu is null or 0) {
+                                    _logger.LogWarning($"ARM server has a record for AniDb ID {aniDbId.aniDbId.Value} but no tracker IDs; falling back to title search");
+                                } else {
+                                    _logger.LogInformation("Retrieved provider IDs");
+                                }
                             }
                         }
                     }
@@ -172,9 +207,14 @@ namespace jellyfin_ani_sync {
                 foreach (UserApiAuth userApiAuth in _userConfig.UserApiAuth) {
                     ApiName = userApiAuth.Name;
                     _logger.LogInformation($"Using provider {userApiAuth.Name}...");
+                    overridesByProvider.TryGetValue(userApiAuth.Name, out ResolvedOverride? resolvedOverride);
                     switch (userApiAuth.Name) {
                         case ApiName.Mal:
-                            ApiCallHelpers = new ApiCallHelpers(malApiCalls: new MalApiCalls(_httpClientFactory, _loggerFactory, _serverApplicationHost, _httpContextAccessor, _memoryCache, _delayer, _userConfig));
+                            ApiCallHelpers = testApiCallHelpers ?? new ApiCallHelpers(malApiCalls: new MalApiCalls(_httpClientFactory, _loggerFactory, _serverApplicationHost, _httpContextAccessor, _memoryCache, _delayer, _userConfig));
+                            if (resolvedOverride != null && int.TryParse(resolvedOverride.TargetId, out int overrideMalId)) {
+                                await CheckUserListAnimeStatus(overrideMalId, resolvedOverride.MappedEpisode, false);
+                                continue;
+                            }
                             if (_apiIds.MyAnimeList != null && _apiIds.MyAnimeList != 0 && (episode != null && episode.Season.IndexNumber.Value != 0)) {
                                 await CheckUserListAnimeStatus(_apiIds.MyAnimeList.Value, _animeType == typeof(Episode)
                                         ? (aniDbId.episodeOffset != null
@@ -187,7 +227,11 @@ namespace jellyfin_ani_sync {
 
                             break;
                         case ApiName.AniList:
-                            ApiCallHelpers = new ApiCallHelpers(aniListApiCalls: new AniListApiCalls(_httpClientFactory, _loggerFactory, _serverApplicationHost, _httpContextAccessor, _memoryCache, _delayer, _userConfig));
+                            ApiCallHelpers = testApiCallHelpers ?? new ApiCallHelpers(aniListApiCalls: new AniListApiCalls(_httpClientFactory, _loggerFactory, _serverApplicationHost, _httpContextAccessor, _memoryCache, _delayer, _userConfig));
+                            if (resolvedOverride != null && int.TryParse(resolvedOverride.TargetId, out int overrideAniListId)) {
+                                await CheckUserListAnimeStatus(overrideAniListId, resolvedOverride.MappedEpisode, false);
+                                continue;
+                            }
                             if (_apiIds.Anilist != null && _apiIds.Anilist != 0 && (episode != null && episode.Season.IndexNumber.Value != 0)) {
                                 await CheckUserListAnimeStatus(_apiIds.Anilist.Value, _animeType == typeof(Episode)
                                         ? (aniDbId.episodeOffset != null
@@ -210,7 +254,11 @@ namespace jellyfin_ani_sync {
 
                             break;
                         case ApiName.Kitsu:
-                            ApiCallHelpers = new ApiCallHelpers(kitsuApiCalls: new KitsuApiCalls(_httpClientFactory, _loggerFactory, _serverApplicationHost, _httpContextAccessor, _memoryCache, _delayer, _userConfig));
+                            ApiCallHelpers = testApiCallHelpers ?? new ApiCallHelpers(kitsuApiCalls: new KitsuApiCalls(_httpClientFactory, _loggerFactory, _serverApplicationHost, _httpContextAccessor, _memoryCache, _delayer, _userConfig));
+                            if (resolvedOverride != null && int.TryParse(resolvedOverride.TargetId, out int overrideKitsuId)) {
+                                await CheckUserListAnimeStatus(overrideKitsuId, resolvedOverride.MappedEpisode, false);
+                                continue;
+                            }
                             if (_apiIds.Kitsu != null && _apiIds.Kitsu != 0 && (episode != null && episode.Season.IndexNumber.Value != 0)) {
                                 await CheckUserListAnimeStatus(_apiIds.Kitsu.Value, _animeType == typeof(Episode)
                                         ? (aniDbId.episodeOffset != null
@@ -224,17 +272,37 @@ namespace jellyfin_ani_sync {
                             break;
                         case ApiName.Annict:
                             // annict works differently to the other providers, so we have to go the traditional route
-                            ApiCallHelpers = new ApiCallHelpers(annictApiCalls: new AnnictApiCalls(_httpClientFactory, _loggerFactory, _serverApplicationHost, _httpContextAccessor, _memoryCache, _delayer, _userConfig));
+                            ApiCallHelpers = testApiCallHelpers ?? new ApiCallHelpers(annictApiCalls: new AnnictApiCalls(_httpClientFactory, _loggerFactory, _serverApplicationHost, _httpContextAccessor, _memoryCache, _delayer, _userConfig));
+                            if (resolvedOverride != null) {
+                                await CheckUserListAnimeStatus(0, resolvedOverride.MappedEpisode, false, alternativeId: resolvedOverride.TargetId);
+                                continue;
+                            }
                             break;
                         case ApiName.Shikimori:
-                            string? shikimoriAppName = ConfigHelper.GetShikimoriAppName(_logger);
-                            if (shikimoriAppName == null) return;
-                            ApiCallHelpers = new ApiCallHelpers(shikimoriApiCalls: new ShikimoriApiCalls(_httpClientFactory, _loggerFactory, _serverApplicationHost, _httpContextAccessor, _memoryCache, _delayer, new Dictionary<string, string> { { "User-Agent", shikimoriAppName } }, _userConfig));
+                            if (testApiCallHelpers != null) {
+                                ApiCallHelpers = testApiCallHelpers;
+                            } else {
+                                string? shikimoriAppName = ConfigHelper.GetShikimoriAppName(_logger);
+                                if (shikimoriAppName == null) return;
+                                ApiCallHelpers = new ApiCallHelpers(shikimoriApiCalls: new ShikimoriApiCalls(_httpClientFactory, _loggerFactory, _serverApplicationHost, _httpContextAccessor, _memoryCache, _delayer, new Dictionary<string, string> { { "User-Agent", shikimoriAppName } }, _userConfig));
+                            }
+                            if (resolvedOverride != null) {
+                                await CheckUserListAnimeStatus(0, resolvedOverride.MappedEpisode, false, alternativeId: resolvedOverride.TargetId);
+                                continue;
+                            }
                             break;
                         case ApiName.Simkl:
-                            string? simklClientId = ConfigHelper.GetSimklClientId(_logger);
-                            if (simklClientId == null) return;
-                            ApiCallHelpers = new ApiCallHelpers(simklApiCalls: new SimklApiCalls(_httpClientFactory, _loggerFactory, _serverApplicationHost, _httpContextAccessor, _memoryCache, _delayer, new Dictionary<string, string> { { "simkl-api-key", simklClientId } }, _userConfig));
+                            if (testApiCallHelpers != null) {
+                                ApiCallHelpers = testApiCallHelpers;
+                            } else {
+                                string? simklClientId = ConfigHelper.GetSimklClientId(_logger);
+                                if (simklClientId == null) return;
+                                ApiCallHelpers = new ApiCallHelpers(simklApiCalls: new SimklApiCalls(_httpClientFactory, _loggerFactory, _serverApplicationHost, _httpContextAccessor, _memoryCache, _delayer, new Dictionary<string, string> { { "simkl-api-key", simklClientId } }, _userConfig));
+                            }
+                            if (resolvedOverride != null && int.TryParse(resolvedOverride.TargetId, out int overrideSimklId)) {
+                                await CheckUserListAnimeStatus(overrideSimklId, resolvedOverride.MappedEpisode, false);
+                                continue;
+                            }
                             if (((_apiIds.MyAnimeList != null && _apiIds.MyAnimeList != 0) ||
                                  (_apiIds.Anilist != null && _apiIds.Anilist != 0) ||
                                  (_apiIds.Kitsu != null && _apiIds.Kitsu != 0) ||

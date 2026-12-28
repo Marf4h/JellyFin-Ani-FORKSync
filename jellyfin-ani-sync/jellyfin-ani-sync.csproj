@@ -35,6 +35,8 @@
         <EmbeddedResource Include="Configuration\ManualSync.html"/>
         <None Remove="Configuration\ManualSyncJs.js"/>
         <EmbeddedResource Include="Configuration\ManualSyncJs.js"/>
+        <None Remove="Configuration\override-button.js"/>
+        <EmbeddedResource Include="Configuration\override-button.js"/>
     </ItemGroup>
 
     <ItemGroup>

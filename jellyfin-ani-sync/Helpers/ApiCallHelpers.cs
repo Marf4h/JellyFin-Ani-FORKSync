@@ -191,6 +191,14 @@ namespace jellyfin_ani_sync.Helpers {
                 return ClassConversions.ConvertShikimoriAnime(anime);
             }
 
+            if (_simklApiCalls != null && id > 0) {
+                var detailedAnime = await _simklApiCalls.GetAnime(id);
+                var userList = await _simklApiCalls.GetUserAnimeList();
+                if (detailedAnime != null) {
+                    return ClassConversions.ConvertSimklAnime(detailedAnime, userList?.FirstOrDefault(userEntry => userEntry.Show.Ids.Simkl == detailedAnime.Ids.Simkl));
+                }
+            }
+
             return null;
         }
 
