@@ -1,3 +1,4 @@
+// Modified by Marf4h (JellyFin-Ani-FORKSync) on 2026-12-29 (GPL-3.0-only)
 var PluginConfig = {
     pluginUniqueId: 'c78f11cf-93e6-4423-8c42-d2c255b70e47'
 };

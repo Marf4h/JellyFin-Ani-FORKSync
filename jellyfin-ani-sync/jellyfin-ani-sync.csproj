@@ -3,9 +3,13 @@
     <PropertyGroup>
         <TargetFramework>net10.0</TargetFramework>
         <RootNamespace>jellyfin_ani_sync</RootNamespace>
-        <Version>4.7.0.2</Version>
-        <AssemblyVersion>4.7.0.2</AssemblyVersion>
-        <FileVersion>4.7.0.2</FileVersion>
+        <Version>4.7.0.3</Version>
+        <AssemblyVersion>4.7.0.3</AssemblyVersion>
+        <FileVersion>4.7.0.3</FileVersion>
+        <Authors>vosmiic (original); Marf4h (fork)</Authors>
+        <Copyright>Original Ani-Sync contributors (vosmiic); fork modifications by Marf4h (2026)</Copyright>
+        <PackageLicenseExpression>GPL-3.0-only</PackageLicenseExpression>
+        <RepositoryUrl>https://github.com/Marf4h/JellyFin-Ani-FORKSync</RepositoryUrl>
     </PropertyGroup>
 
     <PropertyGroup Condition=" '$(Configuration)' == 'Debug' ">
@@ -22,7 +26,6 @@
         <PackageReference Include="Jellyfin.Model" Version="12.4.0" />
         <FrameworkReference Include="Microsoft.AspNetCore.App"/>
         <PackageReference Include="Microsoft.Extensions.Http" Version="10.0.11" />
-        <PackageReference Include="System.Collections" Version="4.3.0"/>
     </ItemGroup>
 
     <ItemGroup>

@@ -1,13 +1,13 @@
 ---
-name: "Ani-Sync"
+name: "Ani-Sync (FORKSync)"
 guid: "c78f11cf-93e6-4423-8c42-d2c255b70e47"
-version: "3.3"
-targetAbi: "10.9.6.0"
-framework: "net8.0"
-owner: "vosmiic"
+version: "4.7.0.3"
+targetAbi: "12.4.0.0"
+framework: "net10.0"
+owner: "Marf4h"
 overview: "Synchronize anime watch status"
 description: >
-  Synchronize anime watch status between Jellyfin and anime tracking sites.
+  Fork of vosmiic/jellyfin-ani-sync. Synchronize anime watch status between Jellyfin and anime tracking sites.
 category: "General"
 artifacts:
   - "jellyfin-ani-sync.dll"

@@ -1,3 +1,4 @@
+// Modified by Marf4h (JellyFin-Ani-FORKSync) on 2026-12-29 (GPL-3.0-only)
 using System.Collections.Generic;
 using jellyfin_ani_sync.Models;
 using MediaBrowser.Model.Plugins;
