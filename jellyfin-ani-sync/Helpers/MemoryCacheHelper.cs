@@ -13,23 +13,30 @@ namespace jellyfin_ani_sync.Helpers;
 
 public class MemoryCacheHelper
 {
+    private static readonly object StateLock = new();
     private static string GetLastCallDateTimeKey(ApiName provider) => $"{provider}LastCallDateTime";
     internal const string XRateLimitRemainingHeader = "X-RateLimit-Remaining";
     internal const string XRateLimitResetHeader = "X-RateLimit-Reset";
 
-    public static string GenerateState(IMemoryCache memoryCache, Guid userId, ApiName provider) {
+    public static string GenerateState(IMemoryCache memoryCache, Guid userId, ApiName provider, string? redirectUri = null, string? codeVerifier = null) {
         var key = Guid.NewGuid().ToString().Replace("-", "");
+        long expireMinutes = Plugin.Instance?.Configuration.authenticationLinkExpireTimeMinutes ?? 1440;
+        if (expireMinutes <= 0) expireMinutes = 1440;
         memoryCache.Set(key, new StoredState {
             ApiName = provider,
-            UserId = userId
-        }, DateTimeOffset.Now.AddMinutes(Plugin.Instance?.Configuration.authenticationLinkExpireTimeMinutes ?? 1440));
+            UserId = userId,
+            RedirectUri = redirectUri,
+            CodeVerifier = codeVerifier
+        }, DateTimeOffset.Now.AddMinutes(expireMinutes));
         return key;
     }
 
     public static StoredState? ConsumeState(IMemoryCache memoryCache, string key) {
-        StoredState? storedState = memoryCache.Get<StoredState>(key);
-        memoryCache.Remove(key);
-        return storedState;
+        lock (StateLock) {
+            StoredState? storedState = memoryCache.Get<StoredState>(key);
+            memoryCache.Remove(key);
+            return storedState;
+        }
     }
 
     /// <summary>

@@ -25,7 +25,11 @@ async function initialLoad(common, view, routeParams) {
 
     await setParameters(common, page);
     loadProviderConfiguration(page);
-    await initEpisodeOverrides(page, routeParams);
+    try {
+        await initEpisodeOverrides(page, routeParams);
+    } catch (error) {
+        console.error("Could not initialize episode overrides:", error);
+    }
     Dashboard.hideLoadingMsg();
 
 

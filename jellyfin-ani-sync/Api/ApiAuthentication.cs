@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Net.Http;
+using System.Security.Cryptography;
 using System.Text.Json;
 using System.Threading.Tasks;
 using jellyfin_ani_sync.Api.Simkl;
@@ -28,7 +29,6 @@ namespace jellyfin_ani_sync.Api {
         private readonly ProviderApiAuth _providerApiAuth;
         private readonly IMemoryCache  _memoryCache;
         private readonly IAsyncDelayer _delayer;
-        private readonly string _codeChallenge = "eZBLUX_JPk4~el62z_k3Q4fV5CzCYHoTz4iLKvwJ~9QTsTJNlzwveKCSYCSiSOa5zAm5Zt~cfyVM~3BuO4kQ0iYwCxPoeN0SOmBYR_C.QgnzyYE4KY-xIe4Vy1bf7_B4";
 
         public ApiAuthentication(ApiName provider, IHttpClientFactory httpClientFactory, IServerApplicationHost serverApplicationHost, IHttpContextAccessor httpContextAccessor, ILoggerFactory loggerFactory, IMemoryCache memoryCache, IAsyncDelayer delayer, ProviderApiAuth? overrideProviderApiAuth = null, string? overrideRedirectUrl = null) {
             _provider = provider;
@@ -52,6 +52,7 @@ namespace jellyfin_ani_sync.Api {
                 default:
                     throw new ArgumentOutOfRangeException(nameof(provider), provider, null);
             }
+            _authApiUrl = _authApiUrl.TrimEnd('/');
 
             _httpClientFactory = httpClientFactory;
             _memoryCache = memoryCache;
@@ -63,34 +64,50 @@ namespace jellyfin_ani_sync.Api {
                 _providerApiAuth = Plugin.Instance?.PluginConfiguration.ProviderApiAuth?.FirstOrDefault(item => item.Name == _provider) ?? throw new NullReferenceException($"No {provider} provider API auth in plugin config");
             }
 
-            var userCallbackUrl = Plugin.Instance.PluginConfiguration.callbackUrl;
-            if (overrideRedirectUrl != null && overrideRedirectUrl != "local") {
-                _redirectUrl = overrideRedirectUrl + "/AniSync/authCallback";
+            var userCallbackUrl = Plugin.Instance?.PluginConfiguration.callbackUrl;
+            if (!string.IsNullOrWhiteSpace(overrideRedirectUrl) && overrideRedirectUrl != "local") {
+                _redirectUrl = BuildRedirectUrl(overrideRedirectUrl);
             } else {
                 if (overrideRedirectUrl is "local" && httpContextAccessor.HttpContext != null) {
-                    _redirectUrl = serverApplicationHost.ListenWithHttps ? $"https://{httpContextAccessor.HttpContext.Connection.LocalIpAddress}:{serverApplicationHost.HttpsPort}/AniSync/authCallback" : $"http://{httpContextAccessor.HttpContext.Connection.LocalIpAddress}:{serverApplicationHost.HttpPort}/AniSync/authCallback";
+                    _redirectUrl = BuildLocalRedirectUrl(serverApplicationHost, httpContextAccessor.HttpContext);
                 } else {
-                    if (userCallbackUrl != null) {
-                        _redirectUrl = userCallbackUrl + "/AniSync/authCallback";
+                    if (!string.IsNullOrWhiteSpace(userCallbackUrl)) {
+                        _redirectUrl = BuildRedirectUrl(userCallbackUrl);
                     } else if (httpContextAccessor.HttpContext != null) {
-                        _redirectUrl = serverApplicationHost.ListenWithHttps ? $"https://{httpContextAccessor.HttpContext.Connection.LocalIpAddress}:{serverApplicationHost.HttpsPort}/AniSync/authCallback" : $"http://{httpContextAccessor.HttpContext.Connection.LocalIpAddress}:{serverApplicationHost.HttpPort}/AniSync/authCallback";
+                        _redirectUrl = BuildLocalRedirectUrl(serverApplicationHost, httpContextAccessor.HttpContext);
+                    } else {
+                        throw new InvalidOperationException("Could not determine the Ani-Sync authentication callback URL.");
                     }
                 }
             }
         }
 
+        private static string BuildRedirectUrl(string baseUrl) => $"{baseUrl.TrimEnd('/')}/AniSync/authCallback";
+
+        private static string BuildLocalRedirectUrl(IServerApplicationHost serverApplicationHost, HttpContext httpContext) {
+            string scheme = serverApplicationHost.ListenWithHttps ? "https" : "http";
+            string address = httpContext.Connection.LocalIpAddress?.ToString() ?? "localhost";
+            int port = serverApplicationHost.ListenWithHttps ? serverApplicationHost.HttpsPort : serverApplicationHost.HttpPort;
+            return $"{scheme}://{address}:{port}/AniSync/authCallback";
+        }
+
         public string BuildAuthorizeRequestUrl(Guid userId) {
-            string state = MemoryCacheHelper.GenerateState(_memoryCache, userId, _provider);
-            switch (_provider) {
-                case ApiName.Mal:
-                    return $"{_authApiUrl}/authorize?response_type=code&client_id={_providerApiAuth.ClientId}&code_challenge={_codeChallenge}&redirect_uri={_redirectUrl}&state={state}";
-                case ApiName.AniList:
-                case ApiName.Shikimori:
-                case ApiName.Simkl:
-                    return $"{_authApiUrl}/authorize?response_type=code&client_id={_providerApiAuth.ClientId}&redirect_uri={_redirectUrl}&state={state}";
-                default:
-                    throw new ArgumentOutOfRangeException();
-            }
+            if (_provider is not (ApiName.Mal or ApiName.AniList or ApiName.Shikimori or ApiName.Simkl))
+                throw new ArgumentOutOfRangeException();
+
+            string? codeVerifier = _provider == ApiName.Mal ? GeneratePkce() : null;
+            string state = MemoryCacheHelper.GenerateState(_memoryCache, userId, _provider, _redirectUrl, codeVerifier);
+            List<KeyValuePair<string, string>> parameters = new() {
+                new("response_type", "code"),
+                new("client_id", _providerApiAuth.ClientId),
+                new("redirect_uri", _redirectUrl)
+            };
+            if (codeVerifier != null) parameters.Add(new("code_challenge", codeVerifier));
+            parameters.Add(new("state", state));
+
+            string query = string.Join("&", parameters.Select(parameter =>
+                $"{Uri.EscapeDataString(parameter.Key)}={Uri.EscapeDataString(parameter.Value)}"));
+            return $"{_authApiUrl}/authorize?{query}";
         }
 
         /// <summary>
@@ -99,7 +116,7 @@ namespace jellyfin_ani_sync.Api {
         /// <param name="httpClientFactory"></param>
         /// <param name="code">Optional auth code to generate a new token with.</param>
         /// <param name="refreshToken">Optional refresh token to refresh an existing token with.</param>
-        public async Task<UserApiAuth> GetToken(Guid userId, string? code = null, string? refreshToken = null) {
+        public async Task<UserApiAuth> GetToken(Guid userId, string? code = null, string? refreshToken = null, string? redirectUri = null, string? codeVerifier = null) {
             var client = _httpClientFactory.CreateClient(NamedClient.Default);
 
             HttpContent formUrlEncodedContent;
@@ -131,10 +148,12 @@ namespace jellyfin_ani_sync.Api {
                         new KeyValuePair<string, string>("client_secret", _providerApiAuth.ClientSecret),
                         new KeyValuePair<string, string>("code", code),
                         new KeyValuePair<string, string>("grant_type", "authorization_code"),
-                        new KeyValuePair<string, string>("redirect_uri", _redirectUrl)
+                        new KeyValuePair<string, string>("redirect_uri", redirectUri ?? _redirectUrl)
                     };
                     if (_provider == ApiName.Mal) {
-                        content.Add(new KeyValuePair<string, string>("code_verifier", _codeChallenge));
+                        if (string.IsNullOrWhiteSpace(codeVerifier))
+                            throw new InvalidOperationException("The MAL PKCE code verifier is missing for this authorization flow.");
+                        content.Add(new KeyValuePair<string, string>("code_verifier", codeVerifier));
                     }
 
                     if (_provider == ApiName.Simkl) {
@@ -172,15 +191,13 @@ namespace jellyfin_ani_sync.Api {
                         AccessToken = tokenResponse.access_token
                     };
 
-                    if (_provider is ApiName.Mal or ApiName.Kitsu or ApiName.Shikimori) {
-                        newUserApiAuth.RefreshToken = tokenResponse.refresh_token;
-                    }
+                    if (_provider is ApiName.Mal or ApiName.Kitsu or ApiName.Shikimori)
+                        SetRefreshTokenIfProvided(newUserApiAuth, tokenResponse.refresh_token);
 
                     if (apiAuth != null) {
                         apiAuth.AccessToken = tokenResponse.access_token;
-                        if (_provider is ApiName.Mal or ApiName.Kitsu or ApiName.Shikimori) {
-                            apiAuth.RefreshToken = tokenResponse.refresh_token;
-                        }
+                        if (_provider is ApiName.Mal or ApiName.Kitsu or ApiName.Shikimori)
+                            SetRefreshTokenIfProvided(apiAuth, tokenResponse.refresh_token);
                     } else {
                         pluginConfig.AddUserApiAuth(newUserApiAuth);
                     }
@@ -198,13 +215,15 @@ namespace jellyfin_ani_sync.Api {
         public static string GeneratePkce() {
             string characters = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-._~";
             var chars = new char[128];
-            var random = new Random();
-
             for (var x = 0; x < chars.Length; x++) {
-                chars[x] = characters[random.Next(characters.Length)];
+                chars[x] = characters[RandomNumberGenerator.GetInt32(characters.Length)];
             }
 
             return new string(chars);
+        }
+
+        internal static void SetRefreshTokenIfProvided(UserApiAuth userApiAuth, string? refreshToken) {
+            if (!string.IsNullOrWhiteSpace(refreshToken)) userApiAuth.RefreshToken = refreshToken;
         }
     }
 

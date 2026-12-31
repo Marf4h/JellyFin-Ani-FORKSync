@@ -293,7 +293,7 @@ namespace jellyfin_ani_sync.Api {
             var clientId = providerApiAuth.ClientId;
             var clientSecret = providerApiAuth.ClientSecret;
 
-            string url = !string.IsNullOrEmpty(Plugin.Instance?.PluginConfiguration.callbackUrl) ? Plugin.Instance.PluginConfiguration.callbackUrl : "local";
+            string url = !string.IsNullOrWhiteSpace(Plugin.Instance?.PluginConfiguration.callbackUrl) ? Plugin.Instance.PluginConfiguration.callbackUrl : "local";
 
             return Ok(BuildAuthorizeRequestUrl(provider, clientId, clientSecret, url, jellyfinUser.Id));
         }
@@ -458,12 +458,20 @@ namespace jellyfin_ani_sync.Api {
         [AllowAnonymous]
         [HttpGet]
         [Route("authCallback")]
-        public IActionResult AuthCallback(string code, string? state) {
-            if (state == null) return BadRequest("State is empty");
+        public async Task<IActionResult> AuthCallback(string code, string? state) {
+            if (string.IsNullOrWhiteSpace(state)) return BadRequest("State is empty");
             StoredState? storedState = MemoryCacheHelper.ConsumeState(_memoryCache, state);
             if (storedState == null) return BadRequest("User not found or link already used/expired, try again");
-            new ApiAuthentication(storedState.ApiName, _httpClientFactory, _serverApplicationHost, _httpContextAccessor, _loggerFactory, _memoryCache, _delayer).GetToken(storedState.UserId, code);
-            if (!string.IsNullOrEmpty(Plugin.Instance?.PluginConfiguration.callbackRedirectUrl)) {
+
+            try {
+                await new ApiAuthentication(storedState.ApiName, _httpClientFactory, _serverApplicationHost, _httpContextAccessor, _loggerFactory, _memoryCache, _delayer)
+                    .GetToken(storedState.UserId, code, redirectUri: storedState.RedirectUri, codeVerifier: storedState.CodeVerifier);
+            } catch (Exception e) {
+                _logger.LogError(e, "Could not exchange authorization code for {Provider} token", storedState.ApiName);
+                return StatusCode(500, $"Could not exchange authorization code for access token: {e.Message}");
+            }
+
+            if (!string.IsNullOrWhiteSpace(Plugin.Instance?.PluginConfiguration.callbackRedirectUrl)) {
                 string replacedCallbackRedirectUrl = Plugin.Instance.PluginConfiguration.callbackRedirectUrl.Replace("{{LocalIpAddress}}", Request.HttpContext.Connection.LocalIpAddress != null ? Request.HttpContext.Connection.LocalIpAddress.ToString() : "localhost")
                     .Replace("{{LocalPort}}", _serverApplicationHost.ListenWithHttps ? _serverApplicationHost.HttpsPort.ToString() : _serverApplicationHost.HttpPort.ToString());
 

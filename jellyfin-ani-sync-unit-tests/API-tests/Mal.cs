@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Net;
 using System.Net.Http;
+using System.Threading;
 using System.Text.Json;
 using System.Threading.Tasks;
 using jellyfin_ani_sync.Api;
@@ -88,6 +89,27 @@ public class Mal {
     }
 
     [Test]
+    public async Task SearchAnimeKeepsSpacesInEncodedQuery() {
+        string? requestedUrl = null;
+        var handler = new CaptureRequestHandler(request => {
+            requestedUrl = request.RequestUri?.AbsoluteUri;
+            return new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("{\"data\":[]}") };
+        });
+        var factory = new Mock<IHttpClientFactory>();
+        factory.Setup(clientFactory => clientFactory.CreateClient(It.IsAny<string>())).Returns(new HttpClient(handler));
+        using var memoryCache = new MemoryCache(new MemoryCacheOptions());
+        var delayer = new Mock<IAsyncDelayer>();
+        var malApiCalls = new MalApiCalls(factory.Object, NullLoggerFactory.Instance, new Mock<IServerApplicationHost>().Object,
+            new Mock<IHttpContextAccessor>().Object, memoryCache, delayer.Object, new UserConfig {
+                UserApiAuth = new[] { new UserApiAuth { Name = ApiName.Mal, AccessToken = "accessToken" } }
+            });
+
+        await malApiCalls.SearchAnime("Spirit Circle", null);
+
+        Assert.That(requestedUrl, Does.Contain("q=Spirit%20Circle"));
+    }
+
+    [Test]
     public async Task TestGenericGetAnime() {
         int animeId = 1;
         Setup(new List<Helpers.HttpCall> {
@@ -124,6 +146,15 @@ public class Mal {
             startDate: DateTime.UtcNow - TimeSpan.FromHours(1),
             endDate: DateTime.UtcNow);
         Assert.IsNotNull(makeChange);
+    }
+
+    private sealed class CaptureRequestHandler : HttpMessageHandler {
+        private readonly Func<HttpRequestMessage, HttpResponseMessage> _responseFactory;
+
+        public CaptureRequestHandler(Func<HttpRequestMessage, HttpResponseMessage> responseFactory) => _responseFactory = responseFactory;
+
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
+            Task.FromResult(_responseFactory(request));
     }
 
     /*[Test]
