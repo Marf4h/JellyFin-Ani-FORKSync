@@ -8,6 +8,14 @@
     "overview": "Synchronize anime watch status",
     "versions": [
       {
+        "version": "4.7.0.4",
+        "changelog": "Skipped removed v4.7.0.3. Restored Ani-Sync plugin name for in-place updates; fixed MAL multi-word search stripping spaces; improved MAL login callback error reporting, redirect/PKCE parity, and token renewal refresh-token preservation; fixed 0-minute auth link expiry fallback; guarded episode override init so Save/Authorize buttons keep working.",
+        "targetAbi": "12.4.0.0",
+        "sourceUrl": "https://github.com/Marf4h/JellyFin-Ani-FORKSync/releases/download/v4.7.0.4/jellyfin-ani-sync_4.7.0.4.zip",
+        "checksum": "e1033274f2e9389ced6543e7cf2cebc3",
+        "timestamp": "2026-12-31T12:31:34Z"
+      },
+      {
         "version": "4.7.0.2",
         "changelog": "Added AniList option to keep final episode as Watching instead of auto-completing (enabled by default), matching MALSync behavior.",
         "targetAbi": "12.4.0.0",
